@@ -1,13 +1,13 @@
 <?php
-use Illuminate\Support\Facades\App;
 
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Route;
+
 Route::get('/', function () {
     return auth()->check()
         ? redirect()->route('dashboard')
         : redirect()->route('login');
 })->name('home');
-
 
 Route::get('/greeting/{locale}', function (string $locale) {
 
@@ -33,7 +33,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('users', 'users')->name('users');
         Route::livewire('/reports', 'reports')->name('reports');
         Route::livewire('/activity-logs', 'activity-logs')
-        ->name('activity-logs');
+            ->name('activity-logs');
     });
 
     // Admin dan petugas

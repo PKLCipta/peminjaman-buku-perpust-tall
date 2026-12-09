@@ -331,7 +331,7 @@ new class extends Component
 
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                 @forelse ($this->books as $book)
-                <tr wire:key="book-{{ $book->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                <tr wire:key="book-{{ $book->id }}" >
 
                     <td class="px-4 py-3 font-medium">
                         {{ $book->title }}

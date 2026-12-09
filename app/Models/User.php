@@ -25,7 +25,7 @@ use Spatie\Activitylog\LogOptions;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password','role'])]
+#[Fillable(['name', 'email', 'password', 'role'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -41,6 +41,7 @@ class User extends Authenticatable
     }
 
     public const ROLES = ['admin', 'petugas', 'member'];
+
     /**
      * Get the attributes that should be cast.
      *

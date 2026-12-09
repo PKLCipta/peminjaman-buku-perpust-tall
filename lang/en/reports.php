@@ -24,4 +24,3 @@ return [
     'no_data' => 'No loan records found.',
     'export_log' => 'Exported loan report to :format (:jumlah records)',
 ];
-    

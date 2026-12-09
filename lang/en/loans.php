@@ -43,7 +43,7 @@ return [
     'reject_confirm' => 'Reject this loan?',
     'cancel_confirm' => 'Cancel this loan?',
     'fine_description' => 'Late return fine: Rp :fine per day.',
-    'book_label'    => 'Title Book',
+    'book_label' => 'Title Book',
     'borrower_label' => 'Borrower',
     'due_date_label_detail' => 'Due Date',
     'return_date_label' => 'Return Date',

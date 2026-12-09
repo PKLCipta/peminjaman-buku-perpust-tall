@@ -12,6 +12,6 @@ return [
     'documentation' => 'Dokumentasi',
     'settings' => 'Pengaturan',
     'logout' => 'Keluar',
-    'reports'   => 'Laporan',
-    'activity logs'   => 'Log Aktivitas'
+    'reports' => 'Laporan',
+    'activity logs' => 'Log Aktivitas',
 ];

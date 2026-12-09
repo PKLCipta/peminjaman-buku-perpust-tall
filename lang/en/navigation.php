@@ -12,6 +12,6 @@ return [
     'documentation' => 'Documentation',
     'settings' => 'Settings',
     'logout' => 'Log out',
-    'reports'   => 'Reports',
-    'activity logs'   => 'Activity Logs'
+    'reports' => 'Reports',
+    'activity logs' => 'Activity Logs',
 ];
