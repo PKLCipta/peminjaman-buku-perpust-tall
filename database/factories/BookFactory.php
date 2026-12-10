@@ -24,4 +24,3 @@ class BookFactory extends Factory
         ];
     }
 }
-

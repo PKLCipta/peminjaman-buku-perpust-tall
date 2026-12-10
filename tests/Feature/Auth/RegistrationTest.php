@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Laravel\Fortify\Features;
 
 beforeEach(function () {
@@ -26,7 +27,7 @@ test('new users can register', function () {
     $this->assertAuthenticated();
 
     test('registration rejects duplicate email', function () {
-        $existingUser = \App\Models\User::factory()->create([
+        $existingUser = User::factory()->create([
             'email' => 'duplicate@example.com',
         ]);
 

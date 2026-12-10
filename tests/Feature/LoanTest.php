@@ -2,6 +2,7 @@
 <?php
 
 use App\Models\Loan;
+use App\Models\User;
 
 test('peminjaman dapat dibuat', function () {
     $loan = Loan::factory()->create();
@@ -38,7 +39,7 @@ test('peminjaman memiliki relasi user dan buku', function () {
 test('peminjaman dapat memiliki petugas', function () {
     $loan = Loan::factory()->create();
 
-    $petugas = \App\Models\User::factory()->create([
+    $petugas = User::factory()->create([
         'role' => 'petugas',
     ]);
 
@@ -53,7 +54,7 @@ test('tanggal peminjaman menggunakan format date', function () {
     $loan = Loan::factory()->create();
 
     expect($loan->tanggal_pinjam)
-        ->toBeInstanceOf(\DateTimeInterface::class);
+        ->toBeInstanceOf(DateTimeInterface::class);
 });
 
 test('total denda dapat disimpan', function () {
