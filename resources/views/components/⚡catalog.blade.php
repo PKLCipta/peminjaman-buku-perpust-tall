@@ -1,4 +1,3 @@
-
 <?php
 
 use App\Models\Book;
@@ -29,7 +28,7 @@ new class extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()->role === 'member', 403);
+
     }
 
     public function updatedSearch(): void
@@ -82,6 +81,13 @@ new class extends Component
 
     public function borrow(int $id): void
     {
+        // Jika belum login, arahkan ke halaman login
+        if (! auth()->check()) {
+            $this->redirectRoute('login');
+            return;
+        }
+
+        // Hanya member yang boleh meminjam
         abort_unless(auth()->user()->role === 'member', 403);
 
         $book = Book::findOrFail($id);
@@ -95,22 +101,7 @@ new class extends Component
             return;
         }
 
-        if (in_array($book->id, $this->activeBookIds)) {
-            Flux::toast(
-                text: __('catalog.active_loan'),
-                variant: 'danger'
-            );
-
-            return;
-        }
-
-        $this->resetValidation();
-
-        $this->book_id = $book->id;
-        $this->tanggal_pinjam = now()->toDateString();
-        $this->tanggal_kembali = now()->addDays(7)->toDateString();
-
-        Flux::modal('borrow-form')->show();
+        // Lanjutkan isi fungsi borrow() milikmu di sini
     }
 
     public function submit(): void

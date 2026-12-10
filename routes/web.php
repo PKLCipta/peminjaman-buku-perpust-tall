@@ -1,16 +1,14 @@
+
 <?php
 
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return auth()->check()
-        ? redirect()->route('dashboard')
-        : redirect()->route('login');
+    return redirect()->route('catalog');
 })->name('home');
 
 Route::get('/greeting/{locale}', function (string $locale) {
-
     if (! in_array($locale, ['id', 'en'])) {
         abort(400);
     }
@@ -19,9 +17,22 @@ Route::get('/greeting/{locale}', function (string $locale) {
 
     return __('dashboard');
 });
+
+// Katalog bisa diakses guest
+Route::livewire('/catalog', 'pages::catalog')
+    ->name('catalog');
+
+// Fitur wajib login
+Route::middleware('auth')->group(function () {
+    Route::livewire('/loans', 'pages::loans')
+        ->name('loans');
+});
+
+// Katalog publik, tidak perlu login
+Route::livewire('catalog', 'catalog')->name('catalog');
+
 Route::middleware(['auth', 'verified'])->group(function () {
 
-    // Pintu masuk setelah login: arahkan sesuai role
     Route::get('dashboard', function () {
         return auth()->user()->role === 'member'
             ? redirect()->route('catalog')
@@ -42,12 +53,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('books', 'books')->name('books');
     });
 
-    // Member saja
-    Route::middleware('role:member')->group(function () {
-        Route::livewire('catalog', 'catalog')->name('catalog');
-    });
-
-    // Semua role (isinya menyesuaikan role di dalam komponen)
+    // Semua role
     Route::livewire('loans', 'loans')->name('loans');
 });
 
