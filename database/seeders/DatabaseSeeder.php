@@ -3,9 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Database\Seeders\BookSeeder;
-use Database\Seeders\CategorySeeder;
-use Database\Seeders\LoanSeeder;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;

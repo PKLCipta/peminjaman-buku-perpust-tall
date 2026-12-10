@@ -8,6 +8,9 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
+/**
+ * @extends Factory<Loan>
+ */
 class LoanFactory extends Factory
 {
     protected $model = Loan::class;
@@ -17,7 +20,7 @@ class LoanFactory extends Factory
         $tanggalPinjam = fake()->dateTimeBetween('-30 days', 'today');
 
         return [
-            'kode' => 'PJM' . now()->format('ymdHis') . Str::upper(Str::random(5)),
+            'kode' => 'PJM'.now()->format('ymdHis').Str::upper(Str::random(5)),
             'user_id' => User::where('role', 'member')
                 ->inRandomOrder()
                 ->value('id') ?? User::factory(),
