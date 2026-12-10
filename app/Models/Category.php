@@ -17,6 +17,9 @@ class Category extends Model
         'description',
     ];
 
+    /**
+     * @return HasMany<Book, $this>
+     */
     public function books(): HasMany
     {
         return $this->hasMany(Book::class);
