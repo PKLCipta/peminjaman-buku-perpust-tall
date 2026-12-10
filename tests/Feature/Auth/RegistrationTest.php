@@ -24,4 +24,30 @@ test('new users can register', function () {
         ->assertRedirect(route('dashboard', absolute: false));
 
     $this->assertAuthenticated();
+
+    test('registration rejects duplicate email', function () {
+        $existingUser = \App\Models\User::factory()->create([
+            'email' => 'duplicate@example.com',
+        ]);
+
+        $response = $this->post(route('register.store'), [
+            'name' => 'User Baru',
+            'email' => $existingUser->email,
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
+
+        $response->assertSessionHasErrors('email');
+    });
+
+    test('registration rejects mismatched passwords', function () {
+        $response = $this->post(route('register.store'), [
+            'name' => 'User Baru',
+            'email' => 'new@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password456',
+        ]);
+
+        $response->assertSessionHasErrors('password');
+    });
 });

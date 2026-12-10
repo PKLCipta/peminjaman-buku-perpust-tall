@@ -22,7 +22,7 @@
                 </flux:heading>
 
                 <flux:text class="mt-1 text-zinc-500">
-                    Selamat datang di dashboard aplikasi perpustakaan.
+                    {{ __('general.dashboard_description') }}
                 </flux:text>
             </div>
 
@@ -33,7 +33,7 @@
                 variant="subtle"
                 aria-label="Toggle dark mode"
             >
-                Mode Tampilan
+                {{ __('general.appearance_mode') }}
             </flux:button>
         </div>
 
@@ -41,21 +41,20 @@
         <div class="relative overflow-hidden rounded-2xl border border-pink-200/60 bg-gradient-to-r from-pink-50 via-white to-rose-50 p-6 dark:border-pink-900/40 dark:from-zinc-900 dark:via-zinc-900 dark:to-pink-950/30">
             <div class="relative z-10 max-w-xl">
                 <flux:badge color="pink" variant="pill">
-                    Dashboard Perpustakaan
+                    {{ __('general.dashboard_badge') }}
                 </flux:badge>
 
                 <flux:heading size="xl" class="mt-4">
-                    Selamat Datang!
+                    {{ __('general.welcome_title') }}
                 </flux:heading>
 
                 <flux:text class="mt-2 text-zinc-600 dark:text-zinc-400">
-                    Kelola data perpustakaan dengan lebih mudah.
-                    Pantau informasi pengguna, koleksi buku, dan
-                    aktivitas peminjaman melalui dashboard ini.
+                    {{ __('general.welcome_message') }}
                 </flux:text>
             </div>
 
             <div class="pointer-events-none absolute -right-8 -top-12 h-56 w-56 rounded-full bg-pink-200/40 blur-3xl dark:bg-pink-500/10"></div>
+
             <div class="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-rose-200/40 blur-3xl dark:bg-rose-500/10"></div>
         </div>
 
@@ -63,11 +62,11 @@
         <div>
             <div class="mb-4">
                 <flux:heading size="lg">
-                    Ringkasan Data
+                    {{ __('general.data_summary') }}
                 </flux:heading>
 
                 <flux:text class="mt-1 text-sm text-zinc-500">
-                    Informasi terkini mengenai perpustakaan.
+                    {{ __('general.data_summary_description') }}
                 </flux:text>
             </div>
 
@@ -78,7 +77,7 @@
                     <div class="flex items-start justify-between">
                         <div>
                             <flux:text class="font-medium text-zinc-500">
-                                Total User
+                                {{ __('general.total_users') }}
                             </flux:text>
 
                             <flux:heading size="xl" class="mt-3">
@@ -86,7 +85,7 @@
                             </flux:heading>
 
                             <flux:text class="mt-1 text-xs text-zinc-500">
-                                Pengguna terdaftar
+                                {{ __('general.registered_users') }}
                             </flux:text>
                         </div>
 
@@ -101,7 +100,7 @@
                     <div class="flex items-start justify-between">
                         <div>
                             <flux:text class="font-medium text-zinc-500">
-                                Total Buku
+                                {{ __('general.total_books') }}
                             </flux:text>
 
                             <flux:heading size="xl" class="mt-3">
@@ -109,7 +108,7 @@
                             </flux:heading>
 
                             <flux:text class="mt-1 text-xs text-zinc-500">
-                                Koleksi buku
+                                {{ __('general.book_collection') }}
                             </flux:text>
                         </div>
 
@@ -124,7 +123,7 @@
                     <div class="flex items-start justify-between">
                         <div>
                             <flux:text class="font-medium text-zinc-500">
-                                Peminjaman Aktif
+                                {{ __('general.active_loans') }}
                             </flux:text>
 
                             <flux:heading size="xl" class="mt-3">
@@ -132,7 +131,7 @@
                             </flux:heading>
 
                             <flux:text class="mt-1 text-xs text-zinc-500">
-                                Buku sedang dipinjam
+                                {{ __('general.currently_borrowed') }}
                             </flux:text>
                         </div>
 
@@ -147,7 +146,7 @@
                     <div class="flex items-start justify-between">
                         <div>
                             <flux:text class="font-medium text-zinc-500">
-                                Total Kategori
+                                {{ __('general.total_categories') }}
                             </flux:text>
 
                             <flux:heading size="xl" class="mt-3">
@@ -155,7 +154,7 @@
                             </flux:heading>
 
                             <flux:text class="mt-1 text-xs text-zinc-500">
-                                Kategori buku
+                                {{ __('general.book_categories') }}
                             </flux:text>
                         </div>
 
@@ -173,13 +172,11 @@
 
             <flux:card class="lg:col-span-2">
                 <flux:heading size="lg">
-                    Informasi Perpustakaan
+                    {{ __('general.library_information') }}
                 </flux:heading>
 
                 <flux:text class="mt-2 text-sm text-zinc-500">
-                    Sistem informasi perpustakaan digunakan untuk
-                    mengelola koleksi buku, data pengguna, serta
-                    transaksi peminjaman dan pengembalian buku.
+                    {{ __('general.library_information_description') }}
                 </flux:text>
             </flux:card>
 
@@ -191,11 +188,11 @@
 
                     <div>
                         <flux:heading size="sm">
-                            Sistem Aktif
+                            {{ __('general.system_active') }}
                         </flux:heading>
 
                         <flux:text class="mt-1 text-xs text-zinc-500">
-                            Aplikasi perpustakaan
+                            {{ __('general.library_application') }}
                         </flux:text>
                     </div>
                 </div>
@@ -205,4 +202,3 @@
 
     </div>
 </x-layouts::app>
-    
