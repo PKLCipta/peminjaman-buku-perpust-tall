@@ -42,7 +42,7 @@ class BookSeeder extends Seeder
                     'stock' => $book[4],
                     'category_id' => $categories[$index % count($categories)],
                     'gambar' => 'https://picsum.photos/seed/book-'
-                        . ($index + 1) . '/300/450',
+                        .($index + 1).'/300/450',
                     'status' => 'tersedia',
                 ]
             );
