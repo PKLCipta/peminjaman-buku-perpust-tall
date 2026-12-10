@@ -37,9 +37,10 @@ test('buku dapat ditemukan berdasarkan id', function () {
 
 // READ: Semua buku dapat ditampilkan
 test('semua buku dapat diambil dari database', function () {
-    Book::factory()->count(5)->create();
+    $books = Book::factory()->count(20)->create();
 
-    expect(Book::count())->toBe(5);
+    expect(Book::whereIn('id', $books->pluck('id'))->count())
+        ->toBe(20);
 });
 
 // UPDATE: Data buku dapat diperbarui
@@ -91,11 +92,11 @@ test('buku memiliki relasi kategori', function () {
 test('buku dapat mengambil data kategori dengan eager loading', function () {
     $category = Category::factory()->create();
 
-    Book::factory()->create([
+    $createdBook = Book::factory()->create([
         'category_id' => $category->id,
     ]);
 
-    $book = Book::with('category')->first();
+    $book = Book::with('category')->findOrFail($createdBook->id);
 
     expect($book->relationLoaded('category'))->toBeTrue()
         ->and($book->category->id)->toBe($category->id);
