@@ -146,27 +146,6 @@
 
         <flux:spacer />
 
-        {{-- External Links --}}
-        <flux:sidebar.nav>
-
-            <flux:sidebar.item
-                icon="folder-git-2"
-                href="https://github.com/laravel/livewire-starter-kit"
-                target="_blank"
-            >
-                {{ __('navigation.repository') }}
-            </flux:sidebar.item>
-
-            <flux:sidebar.item
-                icon="book-open-text"
-                href="https://laravel.com/docs/starter-kits#livewire"
-                target="_blank"
-            >
-                {{ __('navigation.documentation') }}
-            </flux:sidebar.item>
-
-        </flux:sidebar.nav>
-
         {{-- Desktop User Menu --}}
         @auth
             <x-desktop-user-menu

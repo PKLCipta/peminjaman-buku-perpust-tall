@@ -79,15 +79,14 @@ new class extends Component
 
     // ---------- Member: ajukan peminjaman ----------
 
+
     public function borrow(int $id): void
     {
-        // Jika belum login, arahkan ke halaman login
         if (! auth()->check()) {
             $this->redirectRoute('login');
             return;
         }
 
-        // Hanya member yang boleh meminjam
         abort_unless(auth()->user()->role === 'member', 403);
 
         $book = Book::findOrFail($id);
@@ -101,8 +100,31 @@ new class extends Component
             return;
         }
 
-        // Lanjutkan isi fungsi borrow() milikmu di sini
+        // Cek apakah buku sudah memiliki peminjaman aktif
+        $sudahAda = Loan::where('user_id', auth()->id())
+            ->where('book_id', $book->id)
+            ->whereIn('status', ['menunggu', 'dipinjam'])
+            ->exists();
+
+        if ($sudahAda) {
+            unset($this->activeBookIds);
+
+            Flux::toast(
+                text: __('catalog.active_loan'),
+                variant: 'danger'
+            );
+
+            return;
+        }
+
+        // Pilih buku dan buka modal
+        $this->book_id = $book->id;
+        $this->tanggal_pinjam = now()->format('Y-m-d');
+        $this->tanggal_kembali = now()->addDays(7)->format('Y-m-d');
+
+        Flux::modal('borrow-form')->show();
     }
+
 
     public function submit(): void
     {
@@ -236,7 +258,7 @@ new class extends Component
     </div>
 
     {{-- Daftar buku --}}
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
         @forelse ($this->books as $book)
 
             @php
@@ -244,15 +266,27 @@ new class extends Component
                 $active = in_array($book->id, $this->activeBookIds);
             @endphp
 
+
             <flux:card
                 wire:key="book-{{ $book->id }}"
-                class="flex flex-col"
+                class="flex flex-col overflow-hidden"
             >
+                {{-- Gambar buku --}}
+                <div class="-mx-5 -mt-5 mb-3 overflow-hidden bg-zinc-100 dark:bg-zinc-800">
+                    <img
+                        src="{{ $book->gambar ?: 'https://placehold.co/300x450?text=No+Image' }}"
+                        alt="Cover {{ $book->title }}"
+                        class="h-40 w-full object-cover transition-transform duration-300 hover:scale-105 sm:h-48"
+                        loading="lazy"
+                    >
+                </div>
+
                 <div class="flex-1 space-y-2">
+
 
                     {{-- Judul dan status --}}
                     <div class="flex items-start justify-between gap-2">
-                        <flux:heading size="lg">
+                        <flux:heading size="sm" class="line-clamp-2">
                             {{ $book->title }}
                         </flux:heading>
 
@@ -267,7 +301,7 @@ new class extends Component
                     </div>
 
                     {{-- Penulis --}}
-                    <flux:text>
+                    <flux:text class="text-sm">
                         {{ $book->author }}
                     </flux:text>
 

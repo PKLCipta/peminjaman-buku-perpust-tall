@@ -24,6 +24,7 @@ class Book extends Model
         'published_year',
         'status',
         'stock',
+        'gambar',
     ];
 
     public function getActivitylogOptions(): LogOptions

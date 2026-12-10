@@ -19,10 +19,14 @@ class DatabaseSeeder extends Seeder
         // User::factory(10)->create();
 
         User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+            'name' => 'Admin',
+            'email' => 'admin@gmail.com',
             'role' => 'admin',
             'password' => Hash::make('password'),
+        ]);
+        $this->call([
+            CategorySeeder::class,
+            BookSeeder::class,
         ]);
     }
 }

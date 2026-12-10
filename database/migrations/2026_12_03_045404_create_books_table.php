@@ -9,20 +9,23 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-    public function up(): void
-    {
-        Schema::create('books', function (Blueprint $table) {
-            $table->id();
-            $table->string('title');
-            $table->string('author');
-            $table->string('publisher');
-            $table->foreignId('category_id')->constrained()->restrictOnDelete();
-            $table->unsignedSmallInteger('published_year');
-            $table->enum('status', ['tersedia', 'tidak_tersedia'])->default('tersedia');
-            $table->unsignedInteger('stock')->default(0);
-            $table->timestamps();
-        });
-    }
+
+     public function up(): void
+     {
+         Schema::create('books', function (Blueprint $table) {
+             $table->id();
+             $table->string('title');
+             $table->string('author');
+             $table->string('publisher');
+             $table->string('gambar')->nullable();
+             $table->foreignId('category_id')->constrained()->restrictOnDelete();
+             $table->unsignedSmallInteger('published_year');
+             $table->enum('status', ['tersedia', 'tidak_tersedia'])->default('tersedia');
+             $table->unsignedInteger('stock')->default(0);
+             $table->timestamps();
+         });
+     }
+
 
     /**
      * Reverse the migrations.
