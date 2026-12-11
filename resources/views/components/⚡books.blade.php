@@ -394,13 +394,6 @@ new class extends Component
         {{ $this->books->links() }}
     </div>
 
-
-
-    {{-- Pagination --}}
-    <div class="mt-4">
-        {{ $this->books->links() }}
-    </div>
-
     {{-- Modal Tambah dan Edit Buku --}}
     <flux:modal name="book-form" class="md:w-96">
         <form wire:submit="save" class="space-y-6">
