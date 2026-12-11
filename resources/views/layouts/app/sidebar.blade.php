@@ -81,6 +81,14 @@
                         >
                             {{ __('navigation.reports') }}
                         </flux:sidebar.item>
+                        <flux:sidebar.item
+                            icon="chart-bar"
+                            :href="route('analytics')"
+                            :current="request()->routeIs('analytics')"
+                            wire:navigate
+                        >
+                            Analitik
+                        </flux:sidebar.item>
 
                         <flux:sidebar.item
                             icon="clock"

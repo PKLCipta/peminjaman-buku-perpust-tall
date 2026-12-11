@@ -41,6 +41,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Admin saja
     Route::middleware('role:admin')->group(function () {
+        Route::livewire('/analytics', 'analytics')->name('analytics');
+
         Route::livewire('users', 'users')->name('users');
         Route::livewire('/reports', 'reports')->name('reports');
         Route::livewire('/activity-logs', 'activity-logs')
