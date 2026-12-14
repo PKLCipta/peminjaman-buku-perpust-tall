@@ -53,6 +53,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('role:admin,petugas')->group(function () {
         Route::livewire('categories', 'categories')->name('categories');
         Route::livewire('books', 'books')->name('books');
+        Route::livewire('inventory', 'inventory')->name('inventory');
     });
 
     // Semua role

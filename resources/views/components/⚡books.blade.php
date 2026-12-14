@@ -58,9 +58,9 @@ new class extends Component
             ->with('category')
             ->withCount([
                 'bookItems as total_eksemplar',
-                'bookItems as eksemplar_tersedia' => function ($query) {
-                    $query->where('status', 'tersedia');
-                },
+                'bookItems as eksemplar_tersedia' => fn ($query) => $query->borrowable(),
+                'bookItems as eksemplar_dipinjam' => fn ($query) => $query
+                    ->where('status', 'dipinjam'),
             ])
             ->when($this->search, function ($query) {
                 $query->where(function ($query) {
@@ -351,9 +351,13 @@ new class extends Component
                                 <flux:badge color="green">
                                     Tersedia
                                 </flux:badge>
-                            @else
-                                <flux:badge color="zinc">
+                            @elseif ($book->eksemplar_dipinjam > 0)
+                                <flux:badge color="blue">
                                     Sedang dipinjam
+                                </flux:badge>
+                            @else
+                                <flux:badge color="red">
+                                    Tidak layak dipinjam
                                 </flux:badge>
                             @endif
                         </td>

@@ -58,6 +58,14 @@
                         >
                             {{ __('navigation.books') }}
                         </flux:sidebar.item>
+                        <flux:sidebar.item
+                            icon="archive-box"
+                            :href="route('inventory')"
+                            :current="request()->routeIs('inventory')"
+                            wire:navigate
+                        >
+                            Manajemen Inventaris
+                        </flux:sidebar.item>
 
                     @endif
 
