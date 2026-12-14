@@ -1,15 +1,16 @@
+
 <?php
 
 use App\Models\Book;
 use App\Models\Category;
 use Flux\Flux;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 new class extends Component
 {
@@ -27,8 +28,6 @@ new class extends Component
     public string $publisher = '';
     public ?int $category_id = null;
     public ?int $published_year = null;
-    public string $status = 'tersedia';
-    public ?int $stock = 0;
 
     private const FIELDS = [
         'bookId',
@@ -37,8 +36,6 @@ new class extends Component
         'publisher',
         'category_id',
         'published_year',
-        'status',
-        'stock',
     ];
 
     // Reset pagination ketika pencarian berubah
@@ -53,12 +50,18 @@ new class extends Component
         $this->resetPage();
     }
 
-    // Mengambil data buku
+    // Mengambil data buku dan jumlah eksemplar dari book_items
     #[Computed]
     public function books()
     {
         return Book::query()
             ->with('category')
+            ->withCount([
+                'bookItems as total_eksemplar',
+                'bookItems as eksemplar_tersedia' => function ($query) {
+                    $query->where('status', 'tersedia');
+                },
+            ])
             ->when($this->search, function ($query) {
                 $query->where(function ($query) {
                     $query->where('title', 'like', "%{$this->search}%")
@@ -106,8 +109,6 @@ new class extends Component
         $this->publisher = $book->publisher;
         $this->category_id = $book->category_id;
         $this->published_year = $book->published_year;
-        $this->status = $book->status;
-        $this->stock = $book->stock;
 
         Flux::modal('book-form')->show();
     }
@@ -129,69 +130,46 @@ new class extends Component
                 'min:1000',
                 'max:' . date('Y'),
             ],
-            'status' => [
-                'required',
-                Rule::in(Book::STATUSES),
-            ],
-            'stock' => ['required', 'integer', 'min:0'],
         ]);
 
         try {
             DB::transaction(function () use ($validated) {
-
                 if ($this->bookId) {
-                    // Mengunci dan mengambil data buku
                     $book = Book::lockForUpdate()
                         ->findOrFail($this->bookId);
 
-                    // Update buku
                     $book->update($validated);
 
-                    $book->refresh();
-                    $book->load('category');
-
-                    // Activity log edit
-                    activity()
-                        ->causedBy(auth()->user())
-                        ->performedOn($book)
-                        ->withProperties([
-                            'nama_buku' => $book->title,
-                            'penulis' => $book->author,
-                            'kategori' => $book->category->name,
-                            'stok' => $book->stock,
-                        ])
-                        ->log("Mengubah data buku {$book->title}");
-
+                    $logMessage = "Mengubah data buku {$book->title}";
                 } else {
-                    // Tambah buku
                     $book = Book::create($validated);
 
-                    $book->load('category');
-
-                    // Activity log tambah
-                    activity()
-                        ->causedBy(auth()->user())
-                        ->performedOn($book)
-                        ->withProperties([
-                            'nama_buku' => $book->title,
-                            'penulis' => $book->author,
-                            'kategori' => $book->category->name,
-                            'stok' => $book->stock,
-                        ])
-                        ->log("Menambahkan buku {$book->title}");
+                    $logMessage = "Menambahkan buku {$book->title}";
                 }
+
+                $book->load('category');
+
+                activity()
+                    ->causedBy(auth()->user())
+                    ->performedOn($book)
+                    ->withProperties([
+                        'nama_buku' => $book->title,
+                        'penulis' => $book->author,
+                        'kategori' => $book->category->name,
+                    ])
+                    ->log($logMessage);
             });
 
-            // Reset form setelah berhasil
             $this->reset(self::FIELDS);
             $this->resetValidation();
+
+            unset($this->books);
 
             Flux::modal('book-form')->close();
 
             Flux::toast(__('books.saved'));
 
         } catch (\Throwable $e) {
-
             Log::error('Gagal menyimpan data buku: ' . $e->getMessage());
 
             Flux::toast(
@@ -209,8 +187,7 @@ new class extends Component
         Flux::modal('confirm-delete-book')->show();
     }
 
-// Menghapus data buku
-
+    // Menghapus data buku
     public function delete(): void
     {
         try {
@@ -219,19 +196,16 @@ new class extends Component
                     ->lockForUpdate()
                     ->findOrFail($this->bookId);
 
-                // Cek apakah buku masih memiliki peminjaman aktif
-                $masihDipinjam = $book->loans()
-                    ->whereIn('status', [
-                        'menunggu',
-                        'dipinjam',
-                    ])
-                    ->exists();
-
-                if ($masihDipinjam) {
-                    return false;
+                // Buku tidak boleh dihapus jika masih memiliki inventaris
+                if ($book->bookItems()->exists()) {
+                    return 'has_items';
                 }
 
-                // Simpan aktivitas penghapusan
+                // Buku tidak boleh dihapus jika memiliki riwayat peminjaman
+                if ($book->loans()->exists()) {
+                    return 'has_loans';
+                }
+
                 activity()
                     ->causedBy(auth()->user())
                     ->performedOn($book)
@@ -239,27 +213,37 @@ new class extends Component
                         'nama_buku' => $book->title,
                         'penulis' => $book->author,
                         'kategori' => $book->category?->name,
-                        'stok' => $book->stock,
                     ])
                     ->log("Menghapus buku {$book->title}");
 
-                // Hapus buku secara permanen
                 $book->delete();
 
-                return true;
+                return 'success';
             });
 
             $this->reset('bookId');
+
             Flux::modal('confirm-delete-book')->close();
 
-            if (!$result) {
+            if ($result === 'has_items') {
                 Flux::toast(
-                    text: 'Buku tidak dapat dihapus karena masih memiliki peminjaman aktif.',
+                    text: 'Buku tidak dapat dihapus karena masih memiliki data inventaris.',
                     variant: 'danger'
                 );
 
                 return;
             }
+
+            if ($result === 'has_loans') {
+                Flux::toast(
+                    text: 'Buku tidak dapat dihapus karena memiliki riwayat peminjaman.',
+                    variant: 'danger'
+                );
+
+                return;
+            }
+
+            unset($this->books);
 
             Flux::toast(__('books.deleted'));
 
@@ -275,7 +259,6 @@ new class extends Component
             );
         }
     }
-
 };
 
 ?>
@@ -294,8 +277,12 @@ new class extends Component
 
     {{-- Search dan Filter --}}
     <div class="mb-4 flex flex-col gap-3 sm:flex-row">
-        <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" :placeholder="__('books.search')"
-            class="flex-1" />
+        <flux:input
+            wire:model.live.debounce.300ms="search"
+            icon="magnifying-glass"
+            :placeholder="__('books.search')"
+            class="flex-1"
+        />
 
         <flux:select wire:model.live="filterCategory" class="sm:w-56">
             <flux:select.option value="">
@@ -303,14 +290,12 @@ new class extends Component
             </flux:select.option>
 
             @foreach ($this->categories as $category)
-            <flux:select.option value="{{ $category->id }}">
-                {{ $category->name }}
-            </flux:select.option>
+                <flux:select.option value="{{ $category->id }}">
+                    {{ $category->name }}
+                </flux:select.option>
             @endforeach
         </flux:select>
     </div>
-
-
 
     {{-- Tabel Buku --}}
     <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">
@@ -323,66 +308,95 @@ new class extends Component
                     <th class="px-4 py-3 text-left font-medium">Penerbit</th>
                     <th class="px-4 py-3 text-left font-medium">Kategori</th>
                     <th class="px-4 py-3 text-left font-medium">Tahun</th>
-                    <th class="px-4 py-3 text-left font-medium">Status</th>
-                    <th class="px-4 py-3 text-center font-medium">Stok</th>
+                    <th class="px-4 py-3 text-center font-medium">Status</th>
+                    <th class="px-4 py-3 text-center font-medium">Total Eksemplar</th>
+                    <th class="px-4 py-3 text-center font-medium">Tersedia</th>
                     <th class="px-4 py-3 text-right font-medium">Aksi</th>
                 </tr>
             </thead>
 
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                 @forelse ($this->books as $book)
-                <tr wire:key="book-{{ $book->id }}" >
+                    <tr wire:key="book-{{ $book->id }}">
 
-                    <td class="px-4 py-3 font-medium">
-                        {{ $book->title }}
-                    </td>
+                        <td class="px-4 py-3 font-medium">
+                            {{ $book->title }}
+                        </td>
 
-                    <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">
-                        {{ $book->author }}
-                    </td>
+                        <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">
+                            {{ $book->author }}
+                        </td>
 
-                    <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">
-                        {{ $book->publisher }}
-                    </td>
+                        <td class="px-4 py-3 text-zinc-600 dark:text-zinc-300">
+                            {{ $book->publisher }}
+                        </td>
 
-                    <td class="px-4 py-3">
-                        <flux:badge size="sm">
-                            {{ $book->category?->name ?? '-' }}
-                        </flux:badge>
-                    </td>
+                        <td class="px-4 py-3">
+                            <flux:badge size="sm">
+                                {{ $book->category?->name ?? '-' }}
+                            </flux:badge>
+                        </td>
 
-                    <td class="px-4 py-3">
-                        {{ $book->published_year }}
-                    </td>
+                        <td class="px-4 py-3">
+                            {{ $book->published_year }}
+                        </td>
 
-                    <td class="px-4 py-3">
-                        <flux:badge size="sm" :color="$book->status === 'tersedia' ? 'green' : 'zinc'">
-                            {{ $book->status === 'tersedia'
-                                ? __('books.available')
-                                : __('books.unavailable') }}
-                        </flux:badge>
-                    </td>
+                        {{-- Status berdasarkan inventaris --}}
+                        <td class="px-4 py-3 text-center">
+                            @if ($book->total_eksemplar === 0)
+                                <flux:badge color="zinc">
+                                    Belum ada inventaris
+                                </flux:badge>
+                            @elseif ($book->eksemplar_tersedia > 0)
+                                <flux:badge color="green">
+                                    Tersedia
+                                </flux:badge>
+                            @else
+                                <flux:badge color="zinc">
+                                    Sedang dipinjam
+                                </flux:badge>
+                            @endif
+                        </td>
 
-                    <td class="px-4 py-3 text-center">
-                        {{ $book->stock }}
-                    </td>
+                        {{-- Total eksemplar --}}
+                        <td class="px-4 py-3 text-center">
+                            {{ $book->total_eksemplar }}
+                        </td>
 
-                    <td class="px-4 py-3">
-                        <div class="flex justify-end gap-2">
-                            <flux:button size="sm" icon="pencil-square" variant="ghost"
-                                wire:click="edit({{ $book->id }})" />
+                        {{-- Eksemplar tersedia --}}
+                        <td class="px-4 py-3 text-center">
+                            {{ $book->eksemplar_tersedia }}
+                        </td>
 
-                            <flux:button size="sm" icon="trash" variant="ghost" color="danger"
-                                wire:click="confirmDelete({{ $book->id }})" />
-                        </div>
-                    </td>
-                </tr>
+                        {{-- Aksi --}}
+                        <td class="px-4 py-3">
+                            <div class="flex justify-end gap-2">
+
+                                <flux:button
+                                    size="sm"
+                                    icon="pencil-square"
+                                    variant="ghost"
+                                    wire:click="edit({{ $book->id }})"
+                                />
+
+                                <flux:button
+                                    size="sm"
+                                    icon="trash"
+                                    variant="ghost"
+                                    color="danger"
+                                    wire:click="confirmDelete({{ $book->id }})"
+                                />
+
+                            </div>
+                        </td>
+
+                    </tr>
                 @empty
-                <tr>
-                    <td colspan="8" class="px-4 py-8 text-center text-zinc-500">
-                        {{ __('books.empty') }}
-                    </td>
-                </tr>
+                    <tr>
+                        <td colspan="9" class="px-4 py-8 text-center text-zinc-500">
+                            {{ __('books.empty') }}
+                        </td>
+                    </tr>
                 @endforelse
             </tbody>
 
@@ -402,34 +416,38 @@ new class extends Component
                 {{ $bookId ? __('books.edit') : __('books.add') }}
             </flux:heading>
 
-            <flux:input wire:model="title" :label="__('books.book_title')" />
+            <flux:input
+                wire:model="title"
+                :label="__('books.book_title')"
+            />
 
-            <flux:input wire:model="author" :label="__('books.author')" />
+            <flux:input
+                wire:model="author"
+                :label="__('books.author')"
+            />
 
-            <flux:input wire:model="publisher" :label="__('books.publisher')" />
+            <flux:input
+                wire:model="publisher"
+                :label="__('books.publisher')"
+            />
 
-            <flux:select wire:model="category_id" :label="__('books.category')"
-                :placeholder="__('books.select_category')">
+            <flux:select
+                wire:model="category_id"
+                :label="__('books.category')"
+                :placeholder="__('books.select_category')"
+            >
                 @foreach ($this->categories as $category)
-                <flux:select.option value="{{ $category->id }}">
-                    {{ $category->name }}
-                </flux:select.option>
+                    <flux:select.option value="{{ $category->id }}">
+                        {{ $category->name }}
+                    </flux:select.option>
                 @endforeach
             </flux:select>
 
-            <flux:input wire:model="published_year" type="number" :label="__('books.year')" />
-
-            <flux:select wire:model="status" :label="__('books.status')">
-                <flux:select.option value="tersedia">
-                    {{ __('books.available') }}
-                </flux:select.option>
-
-                <flux:select.option value="tidak_tersedia">
-                    {{ __('books.unavailable') }}
-                </flux:select.option>
-            </flux:select>
-
-            <flux:input wire:model="stock" type="number" min="0" :label="__('books.stock')" />
+            <flux:input
+                wire:model="published_year"
+                type="number"
+                :label="__('books.year')"
+            />
 
             {{-- Tombol Simpan --}}
             <div class="flex">

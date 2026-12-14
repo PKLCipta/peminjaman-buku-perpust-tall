@@ -46,4 +46,10 @@ class Book extends Model
     {
         return $this->hasMany(Loan::class);
     }
+
+    /** @return HasMany<BookItem, $this> */
+    public function bookItems(): HasMany
+    {
+        return $this->hasMany(BookItem::class);
+    }
 }

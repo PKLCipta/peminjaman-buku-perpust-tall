@@ -1,16 +1,17 @@
 <?php
 
 use App\Models\Book;
+use App\Models\BookItem;
 use App\Models\Category;
 use App\Models\Loan;
 use Flux\Flux;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 new class extends Component
 {
@@ -23,13 +24,10 @@ new class extends Component
     public ?int $filterCategory = null;
 
     public ?int $book_id = null;
+
     public string $tanggal_pinjam = '';
+
     public string $tanggal_kembali = '';
-
-    public function mount(): void
-    {
-
-    }
 
     public function updatedSearch(): void
     {
@@ -41,57 +39,85 @@ new class extends Component
         $this->resetPage();
     }
 
+    /**
+     * Daftar buku dengan jumlah item fisik yang tersedia.
+     */
     #[Computed]
     public function books()
     {
         return Book::query()
             ->with('category')
-            ->when($this->search, fn ($q) => $q->where(function ($q) {
-                $q->where('title', 'like', "%{$this->search}%")
+            ->withCount([
+                'bookItems as available_stock' => fn ($query) => $query->borrowable(),
+            ])
+            ->when($this->search, fn ($query) => $query->where(function ($query) {
+                $query->where('title', 'like', "%{$this->search}%")
                     ->orWhere('author', 'like', "%{$this->search}%")
                     ->orWhere('publisher', 'like', "%{$this->search}%");
             }))
-            ->when($this->filterCategory, fn ($q) => $q->where('category_id', $this->filterCategory))
+            ->when(
+                $this->filterCategory,
+                fn ($query) => $query->where('category_id', $this->filterCategory)
+            )
             ->orderBy('title')
             ->paginate(9);
     }
 
+    /**
+     * Daftar kategori.
+     */
     #[Computed]
     public function categories()
     {
         return Category::orderBy('name')->get();
     }
 
+    /**
+     * Buku yang sedang memiliki pengajuan atau peminjaman aktif.
+     */
     #[Computed]
     public function activeBookIds(): array
     {
-        return Loan::where('user_id', auth()->id())
+        return Loan::query()
+            ->where('user_id', auth()->id())
             ->whereIn('status', ['menunggu', 'dipinjam'])
             ->pluck('book_id')
             ->all();
     }
 
+    /**
+     * Buku yang dipilih untuk diajukan.
+     */
     #[Computed]
     public function selectedBook()
     {
-        return $this->book_id ? Book::find($this->book_id) : null;
+        return $this->book_id
+            ? Book::find($this->book_id)
+            : null;
     }
 
-    // ---------- Member: ajukan peminjaman ----------
-
+    // ==========================================
+    // MEMBER: AJUKAN PEMINJAMAN
+    // ==========================================
 
     public function borrow(int $id): void
     {
         if (! auth()->check()) {
             $this->redirectRoute('login');
+
             return;
         }
 
         abort_unless(auth()->user()->role === 'member', 403);
 
-        $book = Book::findOrFail($id);
+        $book = Book::query()
+            ->withCount([
+                'bookItems as available_stock' => fn ($query) => $query->borrowable(),
+            ])
+            ->findOrFail($id);
 
-        if ($book->status !== 'tersedia' || $book->stock < 1) {
+        // Periksa ketersediaan item fisik.
+        if ($book->available_stock < 1) {
             Flux::toast(
                 text: __('catalog.book_unavailable'),
                 variant: 'danger'
@@ -100,8 +126,9 @@ new class extends Component
             return;
         }
 
-        // Cek apakah buku sudah memiliki peminjaman aktif
-        $sudahAda = Loan::where('user_id', auth()->id())
+        // Periksa peminjaman aktif milik member.
+        $sudahAda = Loan::query()
+            ->where('user_id', auth()->id())
             ->where('book_id', $book->id)
             ->whereIn('status', ['menunggu', 'dipinjam'])
             ->exists();
@@ -117,7 +144,7 @@ new class extends Component
             return;
         }
 
-        // Pilih buku dan buka modal
+        // Pilih buku dan buka modal.
         $this->book_id = $book->id;
         $this->tanggal_pinjam = now()->format('Y-m-d');
         $this->tanggal_kembali = now()->addDays(7)->format('Y-m-d');
@@ -125,40 +152,69 @@ new class extends Component
         Flux::modal('borrow-form')->show();
     }
 
+    // ==========================================
+    // MEMBER: SIMPAN PENGAJUAN
+    // ==========================================
 
     public function submit(): void
     {
-        abort_unless(auth()->user()->role === 'member', 403);
+        abort_unless(
+            auth()->check() && auth()->user()->role === 'member',
+            403
+        );
 
         $this->validate([
             'book_id' => ['required', 'exists:books,id'],
-            'tanggal_pinjam' => ['required', 'date', 'after_or_equal:today'],
-            'tanggal_kembali' => ['required', 'date', 'after:tanggal_pinjam'],
+            'tanggal_pinjam' => [
+                'required',
+                'date',
+                'after_or_equal:today',
+            ],
+            'tanggal_kembali' => [
+                'required',
+                'date',
+                'after:tanggal_pinjam',
+            ],
         ]);
 
         try {
             DB::transaction(function () {
+                // Kunci data buku agar pemeriksaan pengajuan
+                // untuk buku yang sama berjalan secara berurutan.
+                $book = Book::query()
+                    ->withCount([
+                        'bookItems as available_stock' => fn ($query) => $query
+                            ->borrowable(),
+                    ])
+                    ->lockForUpdate()
+                    ->findOrFail($this->book_id);
 
-                // Mengunci data buku agar stok tidak berubah bersamaan
-                $book = Book::lockForUpdate()->findOrFail($this->book_id);
-
-                if ($book->status !== 'tersedia' || $book->stock < 1) {
-                    throw new \Exception(__('catalog.book_unavailable'));
+                // Periksa ulang jumlah item fisik.
+                if ($book->available_stock < 1) {
+                    throw new \Exception(
+                        __('catalog.book_unavailable')
+                    );
                 }
 
-                // Memeriksa peminjaman aktif
-                $sudahAda = Loan::where('user_id', auth()->id())
+                // Periksa ulang peminjaman aktif.
+                $sudahAda = Loan::query()
+                    ->where('user_id', auth()->id())
                     ->where('book_id', $book->id)
                     ->whereIn('status', ['menunggu', 'dipinjam'])
                     ->exists();
 
                 if ($sudahAda) {
-                    throw new \Exception(__('catalog.active_loan'));
+                    throw new \Exception(
+                        __('catalog.active_loan')
+                    );
                 }
 
-                // Membuat data peminjaman
+                // Buat pengajuan tanpa memilih item fisik.
                 $loan = Loan::create([
-                    'kode' => 'PJM' . now()->format('ymdHis') . Str::upper(Str::random(3)),
+                    'kode' => 'PJM'
+                        .now()->format('ymdHis')
+                        .Str::upper(Str::random(3)),
+
                     'user_id' => auth()->id(),
                     'book_id' => $book->id,
                     'tanggal_pinjam' => $this->tanggal_pinjam,
@@ -166,7 +222,7 @@ new class extends Component
                     'status' => 'menunggu',
                 ]);
 
-                // Mencatat Activity Log
+                // Catat aktivitas pengajuan.
                 activity()
                     ->causedBy(auth()->user())
                     ->performedOn($loan)
@@ -176,10 +232,12 @@ new class extends Component
                         'nama_peminjam' => auth()->user()->name,
                         'status' => $loan->status,
                     ])
-                    ->log('Mengajukan peminjaman buku ' . $book->title);
+                    ->log(
+                        'Mengajukan peminjaman buku '.$book->title
+                    );
             });
 
-            // Reset form
+            // Reset form setelah berhasil.
             $this->reset([
                 'book_id',
                 'tanggal_pinjam',
@@ -193,12 +251,15 @@ new class extends Component
             Flux::toast(__('catalog.request_success'));
 
         } catch (\Throwable $e) {
-            Log::error('Gagal mengajukan peminjaman dari katalog: ' . $e->getMessage());
+            Log::error(
+                'Gagal mengajukan peminjaman dari katalog: '
+                .$e->getMessage()
+            );
 
             if (in_array($e->getMessage(), [
                 __('catalog.book_unavailable'),
                 __('catalog.active_loan'),
-            ])) {
+            ], true)) {
                 Flux::toast(
                     text: $e->getMessage(),
                     variant: 'danger'
@@ -262,10 +323,12 @@ new class extends Component
         @forelse ($this->books as $book)
 
             @php
-                $available = $book->status === 'tersedia' && $book->stock > 0;
-                $active = in_array($book->id, $this->activeBookIds);
+                $available = $book->available_stock > 0;
+                $active = in_array(
+                    $book->id,
+                    $this->activeBookIds
+                );
             @endphp
-
 
             <flux:card
                 wire:key="book-{{ $book->id }}"
@@ -282,7 +345,6 @@ new class extends Component
                 </div>
 
                 <div class="flex-1 space-y-2">
-
 
                     {{-- Judul dan status --}}
                     <div class="flex items-start justify-between gap-2">
@@ -319,7 +381,7 @@ new class extends Component
 
                         <div>
                             {{ __('catalog.stock') }}:
-                            {{ $book->stock }}
+                            {{ $book->available_stock }}
                         </div>
                     </div>
 

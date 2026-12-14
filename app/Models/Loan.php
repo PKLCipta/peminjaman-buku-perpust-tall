@@ -6,7 +6,6 @@ use Database\Factories\LoanFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
 
 class Loan extends Model
@@ -28,6 +27,7 @@ class Loan extends Model
         'kode',
         'user_id',
         'book_id',
+        'book_item_id',
         'petugas_id',
         'tanggal_pinjam',
         'tanggal_kembali',
@@ -54,12 +54,6 @@ class Loan extends Model
             ->useLogName('category');
     }
 
-    /** @return HasMany<Loan, $this> */
-    public function loans(): HasMany
-    {
-        return $this->hasMany(Loan::class);
-    }
-
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
@@ -76,5 +70,11 @@ class Loan extends Model
     public function book(): BelongsTo
     {
         return $this->belongsTo(Book::class);
+    }
+
+    /** @return BelongsTo<BookItem, $this> */
+    public function bookItem(): BelongsTo
+    {
+        return $this->belongsTo(BookItem::class);
     }
 }

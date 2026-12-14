@@ -2,16 +2,17 @@
 <?php
 
 use App\Models\Book;
+use App\Models\BookItem;
 use App\Models\Loan;
 use Carbon\Carbon;
 use Flux\Flux;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Illuminate\Support\Facades\Log;
 use Livewire\WithPagination;
 
 new class extends Component
@@ -25,11 +26,18 @@ new class extends Component
     public string $filterStatus = '';
 
     public ?int $loanId = null;
+
     public ?int $book_id = null;
+
     public string $tanggal_pinjam = '';
+
     public string $tanggal_kembali = '';
+
     public string $tanggal_dikembalikan = '';
+
     public string $keterangan = '';
+
+    public string $returnCondition = 'baik';
 
     public function updatedSearch(): void
     {
@@ -80,8 +88,11 @@ new class extends Component
     #[Computed]
     public function availableBooks()
     {
-        return Book::where('status', 'tersedia')
-            ->where('stock', '>', 0)
+        return Book::query()
+            ->whereHas('bookItems', fn ($query) => $query->borrowable())
+            ->withCount([
+                'bookItems as available_stock' => fn ($query) => $query->borrowable(),
+            ])
             ->orderBy('title')
             ->get();
     }
@@ -104,6 +115,8 @@ new class extends Component
 
         $this->reset(['loanId', 'book_id', 'keterangan']);
 
+        $this->returnCondition = 'baik';
+
         $this->tanggal_pinjam = now()->toDateString();
         $this->tanggal_kembali = now()->addDays(7)->toDateString();
 
@@ -117,16 +130,34 @@ new class extends Component
         abort_unless(auth()->user()->role === 'member', 403);
 
         $this->validate([
-            'book_id' => ['required', Rule::exists('books', 'id')],
+            'book_id' => [
+                'required',
+                Rule::exists('books', 'id')->where(function ($query) {
+                    $query->whereExists(function ($subquery) {
+                        $subquery->select(DB::raw(1))
+                            ->from('book_items')
+                            ->whereColumn('book_items.book_id', 'books.id')
+                            ->where('book_items.status', 'tersedia')
+                            ->whereIn(
+                                'book_items.condition',
+                                BookItem::BORROWABLE_CONDITIONS
+                            );
+                    });
+                }),
+            ],
             'tanggal_pinjam' => ['required', 'date', 'after_or_equal:today'],
             'tanggal_kembali' => ['required', 'date', 'after:tanggal_pinjam'],
         ]);
 
         try {
             DB::transaction(function () {
-                $book = Book::lockForUpdate()->findOrFail($this->book_id);
+                $book = Book::query()
+                    ->whereKey($this->book_id)
+                    ->whereHas('bookItems', fn ($query) => $query->borrowable())
+                    ->lockForUpdate()
+                    ->first();
 
-                if ($book->status !== 'tersedia' || $book->stock < 1) {
+                if (! $book) {
                     throw new \Exception(__('loans.book_unavailable'));
                 }
 
@@ -140,7 +171,7 @@ new class extends Component
                 }
 
                 $loan = Loan::create([
-                    'kode' => 'PJM' . now()->format('ymdHis') . Str::upper(Str::random(3)),
+                    'kode' => 'PJM'.now()->format('ymdHis').Str::upper(Str::random(3)),
                     'user_id' => auth()->id(),
                     'book_id' => $book->id,
                     'tanggal_pinjam' => $this->tanggal_pinjam,
@@ -157,7 +188,7 @@ new class extends Component
                         'nama_peminjam' => auth()->user()->name,
                         'status' => $loan->status,
                     ])
-                    ->log('Mengajukan peminjaman buku ' . $book->title);
+                    ->log('Mengajukan peminjaman buku '.$book->title);
             });
 
             $this->reset(['book_id']);
@@ -167,13 +198,14 @@ new class extends Component
             Flux::toast(__('loans.request_success'));
 
         } catch (\Throwable $e) {
-            Log::error('Gagal mengajukan peminjaman: ' . $e->getMessage());
+            Log::error('Gagal mengajukan peminjaman: '.$e->getMessage());
 
             if (in_array($e->getMessage(), [
                 __('loans.book_unavailable'),
                 __('loans.active_loan'),
             ])) {
                 $this->addError('book_id', $e->getMessage());
+
                 return;
             }
 
@@ -213,13 +245,13 @@ new class extends Component
                         'nama_peminjam' => $loan->user->name,
                         'status' => $loan->status,
                     ])
-                    ->log('Membatalkan peminjaman buku ' . $loan->book->title);
+                    ->log('Membatalkan peminjaman buku '.$loan->book->title);
             });
 
             Flux::toast(__('loans.cancel_success'));
 
         } catch (\Throwable $e) {
-            Log::error('Gagal membatalkan peminjaman: ' . $e->getMessage());
+            Log::error('Gagal membatalkan peminjaman: '.$e->getMessage());
 
             Flux::toast(
                 text: $e->getMessage() === __('loans.cancel_failed')
@@ -246,22 +278,30 @@ new class extends Component
                     return __('loans.already_processed');
                 }
 
+                // Kunci data buku agar persetujuan untuk
+                // judul yang sama diproses secara bergantian.
                 $book = Book::lockForUpdate()->findOrFail($loan->book_id);
 
-                if ($book->stock < 1) {
+                // Cari satu item fisik yang layak dipinjam.
+                $bookItem = BookItem::query()
+                    ->where('book_id', $book->id)
+                    ->borrowable()
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $bookItem) {
                     return __('loans.out_of_stock');
                 }
 
-                $book->decrement('stock');
-                $book->refresh();
+                // Tandai item fisik sebagai dipinjam.
+                $bookItem->update([
+                    'status' => 'dipinjam',
+                ]);
 
-                if ($book->stock < 1) {
-                    $book->update([
-                        'status' => 'tidak_tersedia',
-                    ]);
-                }
-
+                // Hubungkan transaksi dengan item fisik.
                 $loan->update([
+                    'book_item_id' => $bookItem->id,
                     'status' => 'dipinjam',
                     'petugas_id' => auth()->id(),
                 ]);
@@ -272,23 +312,25 @@ new class extends Component
                     ->withProperties([
                         'kode_peminjaman' => $loan->kode,
                         'nama_buku' => $book->title,
+                        'barcode' => $bookItem->barcode,
                         'nama_peminjam' => $loan->user->name,
                         'status' => $loan->status,
                     ])
-                    ->log('Menyetujui peminjaman buku ' . $book->title);
+                    ->log('Menyetujui peminjaman buku '.$book->title);
 
                 return null;
             });
 
             if ($error) {
                 Flux::toast(text: $error, variant: 'danger');
+
                 return;
             }
 
             Flux::toast(__('loans.approve_success'));
 
         } catch (\Throwable $e) {
-            Log::error('Gagal menyetujui peminjaman: ' . $e->getMessage());
+            Log::error('Gagal menyetujui peminjaman: '.$e->getMessage());
 
             Flux::toast(
                 text: 'Terjadi kesalahan saat menyetujui peminjaman.',
@@ -327,13 +369,13 @@ new class extends Component
                         'nama_peminjam' => $loan->user->name,
                         'status' => $loan->status,
                     ])
-                    ->log('Menolak peminjaman buku ' . $loan->book->title);
+                    ->log('Menolak peminjaman buku '.$loan->book->title);
             });
 
             Flux::toast(__('loans.reject_success'));
 
         } catch (\Throwable $e) {
-            Log::error('Gagal menolak peminjaman: ' . $e->getMessage());
+            Log::error('Gagal menolak peminjaman: '.$e->getMessage());
 
             Flux::toast(
                 text: $e->getMessage() === __('loans.already_processed')
@@ -368,6 +410,7 @@ new class extends Component
         $this->loanId = $loan->id;
         $this->tanggal_dikembalikan = now()->toDateString();
         $this->keterangan = '';
+        $this->returnCondition = 'baik';
 
         Flux::modal('return-form')->show();
     }
@@ -382,19 +425,39 @@ new class extends Component
             'tanggal_dikembalikan' => [
                 'required',
                 'date',
-                'after_or_equal:' . $loan->tanggal_pinjam->toDateString(),
+                'after_or_equal:'.$loan->tanggal_pinjam->toDateString(),
             ],
             'keterangan' => ['nullable', 'string', 'max:500'],
+            'returnCondition' => [
+                'required',
+                Rule::in(BookItem::CONDITIONS),
+            ],
         ]);
 
         try {
             $denda = 0;
 
-            $ok = DB::transaction(function () use ($loan, &$denda) {
+            $result = DB::transaction(function () use ($loan, &$denda) {
                 $loan = Loan::lockForUpdate()->findOrFail($loan->id);
 
                 if ($loan->status !== 'dipinjam') {
-                    return false;
+                    return 'already_processed';
+                }
+
+                // Pastikan transaksi terhubung dengan item fisik.
+                if (! $loan->book_item_id) {
+                    return 'item_not_linked';
+                }
+
+                // Kunci item fisik yang sedang dipinjam.
+                $bookItem = BookItem::lockForUpdate()
+                    ->findOrFail($loan->book_item_id);
+
+                if (
+                    $bookItem->book_id !== $loan->book_id ||
+                    $bookItem->status !== 'dipinjam'
+                ) {
+                    return 'item_invalid';
                 }
 
                 $dikembalikan = Carbon::parse(
@@ -409,14 +472,13 @@ new class extends Component
 
                 $denda = $terlambat * Loan::DENDA_PER_HARI;
 
-                $book = Book::lockForUpdate()->findOrFail($loan->book_id);
-
-                $book->increment('stock');
-
-                $book->update([
+                // Kembalikan status dan kondisi item fisik.
+                $bookItem->update([
                     'status' => 'tersedia',
+                    'condition' => $this->returnCondition,
                 ]);
 
+                // Perbarui transaksi peminjaman.
                 $loan->update([
                     'tanggal_dikembalikan' => $dikembalikan,
                     'total_denda' => $denda,
@@ -430,19 +492,27 @@ new class extends Component
                     ->performedOn($loan)
                     ->withProperties([
                         'kode_peminjaman' => $loan->kode,
-                        'nama_buku' => $book->title,
+                        'nama_buku' => $loan->book->title,
+                        'barcode' => $bookItem->barcode,
+                        'kondisi_pengembalian' => $bookItem->condition,
                         'nama_peminjam' => $loan->user->name,
                         'total_denda' => $denda,
                         'status' => $loan->status,
                     ])
-                    ->log('Mengembalikan buku ' . $book->title);
+                    ->log('Mengembalikan buku '.$loan->book->title);
 
-                return true;
+                return 'success';
             });
 
-            if (! $ok) {
+            if ($result !== 'success') {
+                $message = match ($result) {
+                    'item_not_linked' => 'Peminjaman belum terhubung dengan item fisik. Lakukan backfill terlebih dahulu.',
+                    'item_invalid' => 'Status atau identitas item fisik tidak sesuai.',
+                    default => __('loans.already_processed'),
+                };
+
                 Flux::toast(
-                    text: __('loans.already_processed'),
+                    text: $message,
                     variant: 'danger'
                 );
 
@@ -455,6 +525,8 @@ new class extends Component
                 'keterangan',
             ]);
 
+            $this->returnCondition = 'baik';
+
             Flux::modal('return-form')->close();
 
             Flux::toast(__('loans.return_success', [
@@ -462,7 +534,7 @@ new class extends Component
             ]));
 
         } catch (\Throwable $e) {
-            Log::error('Gagal memproses pengembalian: ' . $e->getMessage());
+            Log::error('Gagal memproses pengembalian: '.$e->getMessage());
 
             Flux::toast(
                 text: 'Terjadi kesalahan saat memproses pengembalian.',
@@ -525,7 +597,6 @@ new class extends Component
     {{-- Tabel peminjaman --}}
     <div class="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
         <table class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-700">
-
             <thead class="bg-zinc-50 dark:bg-zinc-800">
                 <tr>
                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-300">
@@ -567,11 +638,8 @@ new class extends Component
             </thead>
 
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
-
                 @forelse ($this->loans as $loan)
-
                     <tr wire:key="loan-{{ $loan->id }}">
-
                         <td class="px-4 py-3 font-mono text-xs text-zinc-900 dark:text-white">
                             {{ $loan->kode }}
                         </td>
@@ -606,7 +674,6 @@ new class extends Component
 
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap gap-1">
-
                                 <flux:badge
                                     size="sm"
                                     :color="match($loan->status) {
@@ -633,18 +700,14 @@ new class extends Component
                                         {{ __('loans.overdue') }}
                                     </flux:badge>
                                 @endif
-
                             </div>
                         </td>
 
                         {{-- Aksi --}}
                         <td class="px-4 py-3">
                             <div class="flex justify-end gap-2">
-
                                 @if ($this->isStaff)
-
                                     @if ($loan->status === 'menunggu')
-
                                         <flux:button
                                             size="sm"
                                             variant="primary"
@@ -661,20 +724,15 @@ new class extends Component
                                         >
                                             {{ __('loans.reject') }}
                                         </flux:button>
-
                                     @elseif ($loan->status === 'dipinjam')
-
                                         <flux:button
                                             size="sm"
                                             wire:click="confirmReturn({{ $loan->id }})"
                                         >
                                             {{ __('loans.return') }}
                                         </flux:button>
-
                                     @endif
-
                                 @elseif ($loan->status === 'menunggu')
-
                                     <flux:button
                                         size="sm"
                                         variant="danger"
@@ -683,16 +741,11 @@ new class extends Component
                                     >
                                         {{ __('loans.cancel') }}
                                     </flux:button>
-
                                 @endif
-
                             </div>
                         </td>
-
                     </tr>
-
                 @empty
-
                     <tr>
                         <td
                             colspan="{{ $this->isStaff ? 9 : 8 }}"
@@ -701,9 +754,7 @@ new class extends Component
                             {{ __('loans.empty') }}
                         </td>
                     </tr>
-
                 @endforelse
-
             </tbody>
         </table>
     </div>
@@ -715,9 +766,7 @@ new class extends Component
 
     {{-- Modal pengajuan peminjaman --}}
     <flux:modal name="loan-form" class="md:w-96">
-
         <form wire:submit="save" class="space-y-6">
-
             <flux:heading size="lg">
                 {{ __('loans.borrow_book') }}
             </flux:heading>
@@ -729,7 +778,7 @@ new class extends Component
             >
                 @foreach ($this->availableBooks as $book)
                     <flux:select.option value="{{ $book->id }}">
-                        {{ $book->title }} ({{ __('loans.stock') }} {{ $book->stock }})
+                        {{ $book->title }} ({{ __('loans.stock') }} {{ $book->available_stock }})
                     </flux:select.option>
                 @endforeach
             </flux:select>
@@ -764,24 +813,18 @@ new class extends Component
                     {{ __('loans.submit') }}
                 </flux:button>
             </div>
-
         </form>
-
     </flux:modal>
 
     {{-- Modal pengembalian --}}
     <flux:modal name="return-form" class="md:w-96">
-
         <form wire:submit="processReturn" class="space-y-6">
-
             <flux:heading size="lg">
                 {{ __('loans.return_process') }}
             </flux:heading>
 
             @if ($this->selectedLoan)
-
                 <div class="space-y-1 text-sm">
-
                     <div>
                         <span class="text-zinc-500">
                             {{ __('loans.book_label') }} :
@@ -805,9 +848,7 @@ new class extends Component
 
                         {{ $this->selectedLoan->tanggal_kembali->format('d M Y') }}
                     </div>
-
                 </div>
-
             @endif
 
             <flux:input
@@ -824,6 +865,27 @@ new class extends Component
                 ])"
             />
 
+            <flux:select
+                wire:model="returnCondition"
+                label="Kondisi buku setelah dikembalikan"
+            >
+                <flux:select.option value="baru">
+                    Baru
+                </flux:select.option>
+
+                <flux:select.option value="baik">
+                    Baik
+                </flux:select.option>
+
+                <flux:select.option value="rusak_ringan">
+                    Rusak ringan
+                </flux:select.option>
+
+                <flux:select.option value="rusak_berat">
+                    Rusak berat
+                </flux:select.option>
+            </flux:select>
+
             <flux:textarea
                 wire:model="keterangan"
                 :label="__('loans.notes')"
@@ -838,9 +900,6 @@ new class extends Component
                     {{ __('loans.save_return') }}
                 </flux:button>
             </div>
-
         </form>
-
     </flux:modal>
-
 </div>
