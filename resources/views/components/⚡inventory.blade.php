@@ -334,7 +334,7 @@ new class extends Component
             Flux::modal('batch-form')->close();
 
             Flux::toast(
-                text: "Batch {$batchCode} berhasil dibuat beserta eksemplarnya.",
+                text: __('inventory.batch_created', ['code' => $batchCode]),
                 variant: 'success'
             );
 
@@ -344,7 +344,7 @@ new class extends Component
             ]);
 
             Flux::toast(
-                text: 'Gagal membuat batch pembelian. Periksa log aplikasi.',
+                text: __('inventory.batch_create_failed'),
                 variant: 'danger'
             );
         }
@@ -359,7 +359,7 @@ new class extends Component
 
         if ($item->status === 'dipinjam') {
             Flux::toast(
-                text: 'Item sedang dipinjam dan tidak dapat diedit.',
+                text: __('inventory.item_borrowed_edit_error'),
                 variant: 'danger'
             );
 
@@ -427,7 +427,7 @@ new class extends Component
 
             if ($result === 'borrowed') {
                 Flux::toast(
-                    text: 'Item sedang dipinjam dan tidak dapat diedit.',
+                    text: __('inventory.item_borrowed_edit_error'),
                     variant: 'danger'
                 );
 
@@ -448,7 +448,7 @@ new class extends Component
             Flux::modal('item-form')->close();
 
             Flux::toast(
-                text: 'Data inventaris berhasil diperbarui.',
+                text: __('inventory.item_updated'),
                 variant: 'success'
             );
 
@@ -459,7 +459,7 @@ new class extends Component
             ]);
 
             Flux::toast(
-                text: 'Gagal memperbarui data inventaris.',
+                text: __('inventory.item_update_failed'),
                 variant: 'danger'
             );
         }
@@ -474,11 +474,11 @@ new class extends Component
     <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
             <flux:heading size="xl">
-                Manajemen Inventaris
+                {{ __('inventory.title') }}
             </flux:heading>
 
             <flux:text class="mt-1">
-                Kelola eksemplar, kondisi, barcode, dan batch pembelian buku.
+                {{ __('inventory.subtitle') }}
             </flux:text>
         </div>
 
@@ -487,7 +487,7 @@ new class extends Component
             icon="plus"
             wire:click="openBatchForm"
         >
-            Tambah Batch Pembelian
+            {{ __('inventory.add_batch') }}
         </flux:button>
     </div>
 
@@ -495,50 +495,50 @@ new class extends Component
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
         <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <flux:text>Total Eksemplar</flux:text>
+            <flux:text>{{ __('inventory.total_copies') }}</flux:text>
 
             <flux:heading size="2xl" class="mt-2">
                 {{ number_format($this->stats['total']) }}
             </flux:heading>
 
             <flux:text size="xs" class="mt-1">
-                Seluruh item inventaris
+                {{ __('inventory.all_inventory_items') }}
             </flux:text>
         </div>
 
         <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <flux:text>Layak Dipinjam</flux:text>
+            <flux:text>{{ __('inventory.borrowable') }}</flux:text>
 
             <flux:heading size="2xl" class="mt-2 text-green-600">
                 {{ number_format($this->stats['borrowable']) }}
             </flux:heading>
 
             <flux:text size="xs" class="mt-1">
-                Kondisi baru dan baik
+                {{ __('inventory.good_condition') }}
             </flux:text>
         </div>
 
         <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <flux:text>Sedang Dipinjam</flux:text>
+            <flux:text>{{ __('inventory.currently_borrowed') }}</flux:text>
 
             <flux:heading size="2xl" class="mt-2">
                 {{ number_format($this->stats['borrowed']) }}
             </flux:heading>
 
             <flux:text size="xs" class="mt-1">
-                Item dalam transaksi aktif
+                {{ __('inventory.active_loans') }}
             </flux:text>
         </div>
 
         <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <flux:text>Item Rusak</flux:text>
+            <flux:text>{{ __('inventory.damaged') }}</flux:text>
 
             <flux:heading size="2xl" class="mt-2 text-red-600">
                 {{ number_format($this->stats['damaged']) }}
             </flux:heading>
 
             <flux:text size="xs" class="mt-1">
-                Rusak ringan dan berat
+                {{ __('inventory.damaged_items') }}
             </flux:text>
         </div>
 
@@ -548,7 +548,7 @@ new class extends Component
     <div class="space-y-4">
 
         <flux:heading size="lg">
-            Daftar Eksemplar Buku
+            {{ __('inventory.item_list') }}
         </flux:heading>
 
         {{-- PENCARIAN DAN FILTER --}}
@@ -557,7 +557,7 @@ new class extends Component
             <flux:input
                 wire:model.live.debounce.300ms="search"
                 icon="magnifying-glass"
-                placeholder="Cari judul, barcode, lokasi, atau kode batch..."
+                :placeholder="__('inventory.search_placeholder')"
                 class="flex-1"
             />
 
@@ -566,12 +566,12 @@ new class extends Component
                 class="lg:w-52"
             >
                 <flux:select.option value="">
-                    Semua Kondisi
+                    {{ __('inventory.all_conditions') }}
                 </flux:select.option>
 
                 @foreach (\App\Models\BookItem::CONDITIONS as $condition)
                     <flux:select.option value="{{ $condition }}">
-                        {{ ucfirst(str_replace('_', ' ', $condition)) }}
+                        {{ __('inventory.conditions.' . $condition) }}
                     </flux:select.option>
                 @endforeach
             </flux:select>
@@ -581,15 +581,15 @@ new class extends Component
                 class="lg:w-48"
             >
                 <flux:select.option value="">
-                    Semua Status
+                    {{ __('inventory.all_statuses') }}
                 </flux:select.option>
 
                 <flux:select.option value="tersedia">
-                    Tersedia
+                    {{ __('inventory.available') }}
                 </flux:select.option>
 
                 <flux:select.option value="dipinjam">
-                    Dipinjam
+                    {{ __('inventory.borrowed') }}
                 </flux:select.option>
             </flux:select>
 
@@ -602,13 +602,13 @@ new class extends Component
 
                 <thead class="bg-zinc-50 dark:bg-zinc-800">
                     <tr>
-                        <th class="px-4 py-3 text-left font-medium">Judul Buku</th>
-                        <th class="px-4 py-3 text-left font-medium">Barcode</th>
-                        <th class="px-4 py-3 text-left font-medium">Batch</th>
-                        <th class="px-4 py-3 text-center font-medium">Kondisi</th>
-                        <th class="px-4 py-3 text-center font-medium">Status</th>
-                        <th class="px-4 py-3 text-left font-medium">Lokasi</th>
-                        <th class="px-4 py-3 text-right font-medium">Aksi</th>
+                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.book_title') }}</th>
+                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.barcode') }}</th>
+                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.batch') }}</th>
+                        <th class="px-4 py-3 text-center font-medium">{{ __('inventory.condition') }}</th>
+                        <th class="px-4 py-3 text-center font-medium">{{ __('inventory.status') }}</th>
+                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.location') }}</th>
+                        <th class="px-4 py-3 text-right font-medium">{{ __('inventory.actions') }}</th>
                     </tr>
                 </thead>
 
@@ -655,7 +655,7 @@ new class extends Component
                                     size="sm"
                                     color="{{ $conditionColor }}"
                                 >
-                                    {{ ucfirst(str_replace('_', ' ', $item->condition)) }}
+                                    {{ __('inventory.conditions.' . $item->condition) }}
                                 </flux:badge>
 
                             </td>
@@ -665,13 +665,13 @@ new class extends Component
                                 @if ($item->status === 'tersedia')
 
                                     <flux:badge color="green" size="sm">
-                                        Tersedia
+                                        {{ __('inventory.available') }}
                                     </flux:badge>
 
                                 @else
 
                                     <flux:badge color="blue" size="sm">
-                                        Dipinjam
+                                        {{ __('inventory.borrowed') }}
                                     </flux:badge>
 
                                 @endif
@@ -703,7 +703,7 @@ new class extends Component
                                 colspan="7"
                                 class="px-4 py-10 text-center text-zinc-500"
                             >
-                                Belum ada data inventaris.
+                                {{ __('inventory.empty_items') }}
                             </td>
                         </tr>
 
@@ -726,7 +726,7 @@ new class extends Component
     <div class="space-y-4">
 
         <flux:heading size="lg">
-            Riwayat Batch Pembelian
+            {{ __('inventory.batch_history') }}
         </flux:heading>
 
         <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">
@@ -735,10 +735,10 @@ new class extends Component
 
                 <thead class="bg-zinc-50 dark:bg-zinc-800">
                     <tr>
-                        <th class="px-4 py-3 text-left font-medium">Kode Batch</th>
-                        <th class="px-4 py-3 text-left font-medium">Tanggal</th>
-                        <th class="px-4 py-3 text-left font-medium">Pemasok</th>
-                        <th class="px-4 py-3 text-center font-medium">Jumlah Item</th>
+                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.batch_code') }}</th>
+                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.date') }}</th>
+                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.supplier') }}</th>
+                        <th class="px-4 py-3 text-center font-medium">{{ __('inventory.item_count') }}</th>
                     </tr>
                 </thead>
 
@@ -770,7 +770,7 @@ new class extends Component
 
                         <tr>
                             <td colspan="4" class="px-4 py-8 text-center text-zinc-500">
-                                Belum ada batch pembelian.
+                                {{ __('inventory.empty_batches') }}
                             </td>
                         </tr>
 
@@ -790,17 +790,17 @@ new class extends Component
         <form wire:submit="createBatch" class="space-y-5">
 
             <flux:heading size="lg">
-                Tambah Batch Pembelian
+                {{ __('inventory.add_batch') }}
             </flux:heading>
 
             <flux:text>
-                Sistem akan membuat barcode unik untuk setiap eksemplar.
+                {{ __('inventory.batch_description') }}
             </flux:text>
 
             <flux:select
                 wire:model="book_id"
-                label="Judul Buku"
-                placeholder="Pilih buku"
+                :label="__('inventory.book_title')"
+                :placeholder="__('inventory.select_book')"
             >
 
                 @foreach ($this->books as $book)
@@ -818,30 +818,30 @@ new class extends Component
                 type="number"
                 min="1"
                 max="500"
-                label="Jumlah Eksemplar"
+                :label="__('inventory.quantity')"
             />
 
             <flux:input
                 wire:model="purchased_at"
                 type="date"
-                label="Tanggal Pembelian"
+                :label="__('inventory.purchase_date')"
             />
 
             <flux:input
                 wire:model="supplier"
-                label="Pemasok"
-                placeholder="Nama toko atau pemasok"
+                :label="__('inventory.supplier')"
+                :placeholder="__('inventory.supplier_placeholder')"
             />
 
             <flux:select
                 wire:model="initialCondition"
-                label="Kondisi Awal"
+                :label="__('inventory.initial_condition')"
             >
 
                 @foreach (\App\Models\BookItem::CONDITIONS as $condition)
 
                     <flux:select.option value="{{ $condition }}">
-                        {{ ucfirst(str_replace('_', ' ', $condition)) }}
+                        {{ __('inventory.conditions.' . $condition) }}
                     </flux:select.option>
 
                 @endforeach
@@ -850,13 +850,13 @@ new class extends Component
 
             <flux:input
                 wire:model="initialLocation"
-                label="Lokasi Penyimpanan"
-                placeholder="Contoh: Rak A-01"
+                :label="__('inventory.storage_location')"
+                :placeholder="__('inventory.location_example_a')"
             />
 
             <flux:textarea
                 wire:model="notes"
-                label="Catatan Pembelian"
+                :label="__('inventory.purchase_notes')"
                 rows="3"
             />
 
@@ -864,7 +864,7 @@ new class extends Component
 
                 <flux:modal.close>
                     <flux:button variant="ghost">
-                        Batal
+                        {{ __('inventory.cancel') }}
                     </flux:button>
                 </flux:modal.close>
 
@@ -874,11 +874,11 @@ new class extends Component
                     wire:loading.attr="disabled"
                 >
                     <span wire:loading.remove wire:target="createBatch">
-                        Simpan Batch
+                        {{ __('inventory.save_batch') }}
                     </span>
 
                     <span wire:loading wire:target="createBatch">
-                        Menyimpan...
+                        {{ __('inventory.saving') }}
                     </span>
                 </flux:button>
 
@@ -894,18 +894,18 @@ new class extends Component
         <form wire:submit="updateItem" class="space-y-5">
 
             <flux:heading size="lg">
-                Edit Kondisi Inventaris
+                {{ __('inventory.edit_item_title') }}
             </flux:heading>
 
             <flux:select
                 wire:model="editCondition"
-                label="Kondisi Buku"
+                :label="__('inventory.book_condition')"
             >
 
                 @foreach (\App\Models\BookItem::CONDITIONS as $condition)
 
                     <flux:select.option value="{{ $condition }}">
-                        {{ ucfirst(str_replace('_', ' ', $condition)) }}
+                        {{ __('inventory.conditions.' . $condition) }}
                     </flux:select.option>
 
                 @endforeach
@@ -914,15 +914,15 @@ new class extends Component
 
             <flux:input
                 wire:model="editLocation"
-                label="Lokasi Penyimpanan"
-                placeholder="Contoh: Rak B-02"
+                :label="__('inventory.storage_location')"
+                :placeholder="__('inventory.location_example_b')"
             />
 
             <div class="flex justify-end gap-2">
 
                 <flux:modal.close>
                     <flux:button variant="ghost">
-                        Batal
+                        {{ __('inventory.cancel') }}
                     </flux:button>
                 </flux:modal.close>
 
@@ -930,7 +930,7 @@ new class extends Component
                     type="submit"
                     variant="primary"
                 >
-                    Simpan Perubahan
+                    {{ __('inventory.save_changes') }}
                 </flux:button>
 
             </div>
