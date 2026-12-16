@@ -3,11 +3,12 @@
 namespace Database\Factories;
 
 use App\Models\Book;
+use App\Models\BookItem;
 use App\Models\PurchaseBatch;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<\App\Models\BookItem>
+ * @extends Factory<BookItem>
  */
 class BookItemFactory extends Factory
 {
