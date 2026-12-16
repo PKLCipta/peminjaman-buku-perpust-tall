@@ -330,12 +330,12 @@ new class extends Component
                 );
             @endphp
 
-            <flux:card
+                <flux:card
                 wire:key="book-{{ $book->id }}"
-                class="flex flex-col overflow-hidden"
-            >
+                class="flex flex-col overflow-hidden p-0"
+                >
                 {{-- Gambar buku --}}
-                <div class="-mx-5 -mt-5 mb-3 overflow-hidden bg-zinc-100 dark:bg-zinc-800">
+                <div class="overflow-hidden bg-zinc-100 dark:bg-zinc-800">
                     <img
                         src="{{ $book->gambar ?: 'https://placehold.co/300x450?text=No+Image' }}"
                         alt="Cover {{ $book->title }}"
@@ -344,8 +344,7 @@ new class extends Component
                     >
                 </div>
 
-                <div class="flex-1 space-y-2">
-
+                <div class="flex flex-1 flex-col p-4">
                     {{-- Judul dan status --}}
                     <div class="flex items-start justify-between gap-2">
                         <flux:heading size="sm" class="line-clamp-2">
@@ -363,12 +362,12 @@ new class extends Component
                     </div>
 
                     {{-- Penulis --}}
-                    <flux:text class="text-sm">
+                    <flux:text class="mt-2 text-sm">
                         {{ $book->author }}
                     </flux:text>
 
                     {{-- Informasi buku --}}
-                    <div class="space-y-1 text-sm text-zinc-500">
+                    <div class="mt-3 space-y-1 text-sm text-zinc-500">
                         <div>
                             {{ __('catalog.publisher') }}:
                             {{ $book->publisher }}
@@ -386,9 +385,11 @@ new class extends Component
                     </div>
 
                     {{-- Kategori --}}
-                    <flux:badge size="sm">
-                        {{ $book->category->name }}
-                    </flux:badge>
+                    <div class="mt-3">
+                        <flux:badge size="sm">
+                            {{ $book->category->name }}
+                        </flux:badge>
+                    </div>
                 </div>
 
                 {{-- Tombol pinjam --}}

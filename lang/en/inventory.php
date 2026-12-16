@@ -60,3 +60,4 @@ return [
     'currently_borrowed' => 'Currently Borrowed',
     'damaged' => 'Damaged Items',
 ];
+    
