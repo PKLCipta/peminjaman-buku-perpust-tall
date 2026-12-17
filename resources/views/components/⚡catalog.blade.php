@@ -284,13 +284,14 @@ new class extends Component
         <flux:heading size="xl">
             {{ __('catalog.title') }}
         </flux:heading>
-
         <flux:button
-            icon="clipboard-document-list"
-            :href="route('loans')"
-            wire:navigate
+            x-data
+            x-on:click="$flux.dark = ! $flux.dark"
+            icon="moon"
+            variant="subtle"
+            aria-label="Toggle dark mode"
         >
-            {{ __('catalog.my_loans') }}
+            {{ __('general.appearance_mode') }}
         </flux:button>
     </div>
 
