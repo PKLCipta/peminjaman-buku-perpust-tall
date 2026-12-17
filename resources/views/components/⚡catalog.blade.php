@@ -61,6 +61,7 @@ new class extends Component
             )
             ->orderBy('title')
             ->paginate(9);
+
     }
 
     /**
