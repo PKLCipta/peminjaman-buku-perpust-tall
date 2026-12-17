@@ -19,6 +19,19 @@
                 :placeholder="__('Full name')"
             />
 
+            <!-- Username -->
+            <flux:input
+            name="username"
+            :label="__('Username')"
+            :value="old('username')"
+            type="text"
+            required
+            autocomplete="username"
+            placeholder="Buat username"
+            minlength="3"
+            maxlength="30"
+            />
+
             <!-- Email Address -->
             <flux:input
                 name="email"

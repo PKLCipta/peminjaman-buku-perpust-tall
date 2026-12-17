@@ -15,7 +15,8 @@ test('registration screen can be rendered', function () {
 
 test('new users can register', function () {
     $response = $this->post(route('register.store'), [
-        'name' => 'John Doe',
+        'name' => 'Test User',
+        'username' => 'testuser',
         'email' => 'test@example.com',
         'password' => 'password',
         'password_confirmation' => 'password',
@@ -50,5 +51,22 @@ test('new users can register', function () {
         ]);
 
         $response->assertSessionHasErrors('password');
+    });
+    test('username must be unique', function () {
+        User::factory()->create([
+            'username' => 'testuser',
+        ]);
+
+        $response = $this->post(route('register.store'), [
+            'name' => 'Another User',
+            'username' => 'testuser',
+            'email' => 'another@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
+
+        $response->assertSessionHasErrors('username');
+
+        $this->assertGuest();
     });
 });

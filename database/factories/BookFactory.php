@@ -19,7 +19,7 @@ class BookFactory extends Factory
             'author' => fake()->name(),
             'publisher' => fake()->company(),
             'published_year' => fake()->numberBetween(2015, 2026),
-            'stock' => fake()->numberBetween(1, 20),
+            'stock' => fake()->numberBetween(0, 20),
             'gambar' => 'https://picsum.photos/seed/book-'.fake()->unique()->numberBetween(1, 99999).'/300/450',
             'status' => 'tersedia',
         ];
