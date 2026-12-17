@@ -4,7 +4,6 @@
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Route;
 
-
 Route::get('/debug-ignition', function () {
     throw new Exception('Testing Laravel Ignition');
 });
