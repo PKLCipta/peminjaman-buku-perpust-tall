@@ -369,7 +369,7 @@ new class extends Component
                     </flux:text>
 
                     {{-- Informasi buku --}}
-                    <div class="mt-3 space-y-1 text-sm text-zinc-500">
+                    <div class="mt-3 space-y-1 text-sm text-white">
                         <div>
                             {{ __('catalog.publisher') }}:
                             {{ $book->publisher }}
