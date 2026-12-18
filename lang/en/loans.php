@@ -20,7 +20,7 @@ return [
     'status' => 'Status',
     'overdue' => 'Overdue',
     'borrow_date_label' => 'Borrow Date',
-    'due_date_label'    => 'Due Date',
+    'due_date_label' => 'Due Date',
     'approve' => 'Approve',
     'reject' => 'Reject',
     'return' => 'Return',

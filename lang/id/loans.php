@@ -19,7 +19,7 @@ return [
     'fine' => 'Denda',
     'status' => 'Status',
     'borrow_date_label' => 'Tanggal Pinjam',
-    'due_date_label'    => 'Tanggal Kembali',
+    'due_date_label' => 'Tanggal Kembali',
     'overdue' => 'Terlambat',
     'approve' => 'Setujui',
     'reject' => 'Tolak',
