@@ -36,6 +36,7 @@ return [
     'book_condition' => 'Kondisi Buku',
     'location_example_b' => 'Contoh: Rak B-02',
     'barcode' => 'Barcode',
+    'author' => 'Penulis',
     'batch' => 'Batch',
     'condition' => 'Kondisi',
     'status' => 'Status',

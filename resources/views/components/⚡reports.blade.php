@@ -24,6 +24,7 @@ new class extends Component
     public function getLoans()
     {
         return Loan::with(['book', 'user', 'petugas'])
+            ->whereIn('status', ['dikembalikan', 'dibatalkan'])
             ->whereDate('tanggal_pinjam', '>=', $this->tanggal_mulai)
             ->whereDate('tanggal_pinjam', '<=', $this->tanggal_selesai)
             ->where(function ($query) {

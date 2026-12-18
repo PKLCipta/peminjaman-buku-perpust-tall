@@ -11,6 +11,7 @@ return [
     'role' => 'Role',
     'created' => 'Created At',
     'password' => 'Password',
+    'username' => 'Username',
 
     'admin' => 'Administrator',
     'petugas' => 'Staff',

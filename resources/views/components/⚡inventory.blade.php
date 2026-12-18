@@ -1,3 +1,4 @@
+
 <?php
 
 use App\Models\Book;
@@ -19,6 +20,8 @@ new class extends Component
 {
     use WithPagination;
 
+    public Book $book;
+
     #[Url]
     public string $search = '';
 
@@ -27,9 +30,6 @@ new class extends Component
 
     #[Url]
     public string $filterStatus = '';
-
-    // Form batch pembelian
-    public ?int $book_id = null;
 
     public int $quantity = 1;
 
@@ -43,15 +43,15 @@ new class extends Component
 
     public string $initialLocation = '';
 
-    // Form edit item
     public ?int $editingItemId = null;
 
     public string $editCondition = 'baik';
 
     public string $editLocation = '';
 
-    public function mount(): void
+    public function mount(Book $book): void
     {
+        $this->book = $book;
         $this->purchased_at = now()->toDateString();
     }
 
@@ -91,20 +91,15 @@ new class extends Component
     #[Computed]
     public function stats(): array
     {
+        $items = BookItem::query()
+            ->where('book_id', $this->book->id);
+
         return [
-            'total' => BookItem::query()->count(),
-
-            'borrowable' => BookItem::borrowable()->count(),
-
-            'borrowed' => BookItem::query()
-                ->where('status', 'dipinjam')
-                ->count(),
-
-            'damaged' => BookItem::query()
-                ->whereIn('condition', [
-                    'rusak_ringan',
-                    'rusak_berat',
-                ])
+            'total' => (clone $items)->count(),
+            'borrowable' => (clone $items)->borrowable()->count(),
+            'borrowed' => (clone $items)->where('status', 'dipinjam')->count(),
+            'damaged' => (clone $items)
+                ->whereIn('condition', ['rusak_ringan', 'rusak_berat'])
                 ->count(),
         ];
     }
@@ -118,67 +113,27 @@ new class extends Component
     public function items(): LengthAwarePaginator
     {
         return BookItem::query()
-            ->with(['book.category', 'purchaseBatch'])
+            ->where('book_id', $this->book->id)
+            ->with('purchaseBatch')
             ->when($this->search !== '', function ($query) {
                 $query->where(function ($query) {
-                    $query->where(
-                        'barcode',
-                        'like',
-                        "%{$this->search}%"
-                    )
-                        ->orWhere(
-                            'location',
-                            'like',
-                            "%{$this->search}%"
-                        )
-                        ->orWhereHas('book', function ($bookQuery) {
-                            $bookQuery->where(
-                                'title',
-                                'like',
-                                "%{$this->search}%"
-                            );
-                        })
-                        ->orWhereHas(
-                            'purchaseBatch',
-                            function ($batchQuery) {
-                                $batchQuery->where(
-                                    'code',
-                                    'like',
-                                    "%{$this->search}%"
-                                );
-                            }
-                        );
+                    $query->where('barcode', 'like', "%{$this->search}%")
+                        ->orWhere('location', 'like', "%{$this->search}%")
+                        ->orWhereHas('purchaseBatch', function ($batchQuery) {
+                            $batchQuery->where('code', 'like', "%{$this->search}%");
+                        });
                 });
             })
             ->when(
                 $this->filterCondition !== '',
-                fn ($query) => $query->where(
-                    'condition',
-                    $this->filterCondition
-                )
+                fn ($query) => $query->where('condition', $this->filterCondition)
             )
             ->when(
                 $this->filterStatus !== '',
-                fn ($query) => $query->where(
-                    'status',
-                    $this->filterStatus
-                )
+                fn ($query) => $query->where('status', $this->filterStatus)
             )
             ->latest('id')
             ->paginate(15);
-    }
-
-    /**
-     * Daftar judul buku untuk form pembelian.
-     *
-     * @return Collection<int, Book>
-     */
-    #[Computed]
-    public function books(): Collection
-    {
-        return Book::query()
-            ->orderBy('title')
-            ->get(['id', 'title', 'author']);
     }
 
     /**
@@ -190,25 +145,30 @@ new class extends Component
     public function batches(): Collection
     {
         return PurchaseBatch::query()
-            ->withCount('bookItems')
+            ->whereHas('bookItems', function ($query) {
+                $query->where('book_id', $this->book->id);
+            })
+            ->withCount([
+                'bookItems' => fn ($query) => $query
+                    ->where('book_id', $this->book->id),
+            ])
             ->latest('id')
             ->limit(5)
             ->get();
     }
 
-    // Membuka form batch pembelian
     public function openBatchForm(): void
     {
         $this->ensureStaff();
 
         $this->reset([
-            'book_id',
             'quantity',
             'supplier',
             'notes',
             'initialLocation',
         ]);
 
+        $this->quantity = 1;
         $this->purchased_at = now()->toDateString();
         $this->initialCondition = 'baru';
 
@@ -225,50 +185,20 @@ new class extends Component
         $this->ensureStaff();
 
         $validated = $this->validate([
-            'book_id' => [
-                'required',
-                'integer',
-                Rule::exists('books', 'id'),
-            ],
-            'quantity' => [
-                'required',
-                'integer',
-                'min:1',
-                'max:500',
-            ],
-            'purchased_at' => [
-                'required',
-                'date',
-                'before_or_equal:today',
-            ],
-            'supplier' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
-            'notes' => [
-                'nullable',
-                'string',
-                'max:1000',
-            ],
-            'initialCondition' => [
-                'required',
-                Rule::in(BookItem::CONDITIONS),
-            ],
-            'initialLocation' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
+            'quantity' => ['required', 'integer', 'min:1', 'max:500'],
+            'purchased_at' => ['required', 'date', 'before_or_equal:today'],
+            'supplier' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'initialCondition' => ['required', Rule::in(BookItem::CONDITIONS)],
+            'initialLocation' => ['nullable', 'string', 'max:255'],
         ]);
 
         try {
             $batchCode = DB::transaction(function () use ($validated) {
                 $book = Book::query()
                     ->lockForUpdate()
-                    ->findOrFail((int) $validated['book_id']);
+                    ->findOrFail($this->book->id);
 
-                // Membuat identitas batch unik.
                 $batch = PurchaseBatch::create([
                     'code' => 'PB-'.Str::upper((string) Str::ulid()),
                     'purchased_at' => $validated['purchased_at'],
@@ -276,21 +206,11 @@ new class extends Component
                     'notes' => $validated['notes'] ?: null,
                 ]);
 
-                // Membuat item fisik berdasarkan jumlah pembelian.
-                for (
-                    $i = 1;
-                    $i <= (int) $validated['quantity'];
-                    $i++
-                ) {
+                for ($i = 1; $i <= (int) $validated['quantity']; $i++) {
                     BookItem::create([
                         'book_id' => $book->id,
                         'purchase_batch_id' => $batch->id,
-
-                        // Setiap item memiliki barcode unik.
-                        'barcode' => 'BK-'.Str::upper(
-                            (string) Str::ulid()
-                        ),
-
+                        'barcode' => 'BK-'.Str::upper((string) Str::ulid()),
                         'condition' => $validated['initialCondition'],
                         'status' => 'tersedia',
                         'location' => $validated['initialLocation'] ?: null,
@@ -312,24 +232,20 @@ new class extends Component
             });
 
             $this->reset([
-                'book_id',
                 'quantity',
                 'supplier',
                 'notes',
                 'initialLocation',
             ]);
 
+            $this->quantity = 1;
             $this->purchased_at = now()->toDateString();
             $this->initialCondition = 'baru';
 
             $this->resetPage();
             $this->resetValidation();
 
-            unset(
-                $this->items,
-                $this->stats,
-                $this->batches
-            );
+            unset($this->items, $this->stats, $this->batches);
 
             Flux::modal('batch-form')->close();
 
@@ -337,7 +253,6 @@ new class extends Component
                 text: __('inventory.batch_created', ['code' => $batchCode]),
                 variant: 'success'
             );
-
         } catch (\Throwable $e) {
             Log::error('Gagal membuat batch pembelian', [
                 'error' => $e->getMessage(),
@@ -350,12 +265,13 @@ new class extends Component
         }
     }
 
-    // Membuka form edit kondisi dan lokasi item.
     public function editItem(int $id): void
     {
         $this->ensureStaff();
 
-        $item = BookItem::query()->findOrFail($id);
+        $item = BookItem::query()
+            ->where('book_id', $this->book->id)
+            ->findOrFail($id);
 
         if ($item->status === 'dipinjam') {
             Flux::toast(
@@ -375,7 +291,6 @@ new class extends Component
         Flux::modal('item-form')->show();
     }
 
-    // Menyimpan perubahan kondisi dan lokasi.
     public function updateItem(): void
     {
         $this->ensureStaff();
@@ -385,16 +300,13 @@ new class extends Component
                 'required',
                 Rule::in(BookItem::CONDITIONS),
             ],
-            'editLocation' => [
-                'nullable',
-                'string',
-                'max:255',
-            ],
+            'editLocation' => ['nullable', 'string', 'max:255'],
         ]);
 
         try {
             $result = DB::transaction(function () use ($validated) {
                 $item = BookItem::query()
+                    ->where('book_id', $this->book->id)
                     ->lockForUpdate()
                     ->findOrFail($this->editingItemId);
 
@@ -451,7 +363,6 @@ new class extends Component
                 text: __('inventory.item_updated'),
                 variant: 'success'
             );
-
         } catch (\Throwable $e) {
             Log::error('Gagal memperbarui inventaris buku', [
                 'item_id' => $this->editingItemId,
@@ -471,13 +382,13 @@ new class extends Component
 <div class="space-y-6">
 
     {{-- HEADER --}}
-    <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
+    <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div class="space-y-1">
             <flux:heading size="xl">
                 {{ __('inventory.title') }}
             </flux:heading>
 
-            <flux:text class="mt-1">
+            <flux:text>
                 {{ __('inventory.subtitle') }}
             </flux:text>
         </div>
@@ -491,13 +402,42 @@ new class extends Component
         </flux:button>
     </div>
 
+    {{-- INFORMASI BUKU --}}
+    <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+        <div class="flex items-start gap-4">
+            <div class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
+                <flux:icon name="book-open" class="size-6 text-zinc-600 dark:text-zinc-300" />
+            </div>
+
+            <div class="min-w-0 flex-1">
+                <flux:heading size="lg">
+                    {{ $book->title }}
+                </flux:heading>
+
+                <flux:text class="mt-1">
+                    {{ $book->author }} · {{ $book->publisher ?: '-' }}
+                </flux:text>
+
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <flux:badge color="zinc">
+                        {{ __('inventory.total_copies') }}:
+                        {{ number_format($this->stats['total']) }}
+                    </flux:badge>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- STATISTIK --}}
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-        <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <flux:text>{{ __('inventory.total_copies') }}</flux:text>
+        <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+            <div class="flex items-center justify-between">
+                <flux:text>{{ __('inventory.total_copies') }}</flux:text>
+                <flux:icon name="book-open" class="size-5 text-zinc-400" />
+            </div>
 
-            <flux:heading size="2xl" class="mt-2">
+            <flux:heading size="2xl" class="mt-3">
                 {{ number_format($this->stats['total']) }}
             </flux:heading>
 
@@ -506,10 +446,13 @@ new class extends Component
             </flux:text>
         </div>
 
-        <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <flux:text>{{ __('inventory.borrowable') }}</flux:text>
+        <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+            <div class="flex items-center justify-between">
+                <flux:text>{{ __('inventory.borrowable') }}</flux:text>
+                <flux:icon name="check-circle" class="size-5 text-green-500" />
+            </div>
 
-            <flux:heading size="2xl" class="mt-2 text-green-600">
+            <flux:heading size="2xl" class="mt-3 text-green-600">
                 {{ number_format($this->stats['borrowable']) }}
             </flux:heading>
 
@@ -518,10 +461,13 @@ new class extends Component
             </flux:text>
         </div>
 
-        <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <flux:text>{{ __('inventory.currently_borrowed') }}</flux:text>
+        <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+            <div class="flex items-center justify-between">
+                <flux:text>{{ __('inventory.currently_borrowed') }}</flux:text>
+                <flux:icon name="book-open" class="size-5 text-blue-500" />
+            </div>
 
-            <flux:heading size="2xl" class="mt-2">
+            <flux:heading size="2xl" class="mt-3 text-blue-600">
                 {{ number_format($this->stats['borrowed']) }}
             </flux:heading>
 
@@ -530,10 +476,12 @@ new class extends Component
             </flux:text>
         </div>
 
-        <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-            <flux:text>{{ __('inventory.damaged') }}</flux:text>
+        <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
+            <div class="flex items-center justify-between">
+                <flux:text>{{ __('inventory.damaged') }}</flux:text>
+            </div>
 
-            <flux:heading size="2xl" class="mt-2 text-red-600">
+            <flux:heading size="2xl" class="mt-3 text-red-600">
                 {{ number_format($this->stats['damaged']) }}
             </flux:heading>
 
@@ -547,238 +495,291 @@ new class extends Component
     {{-- DAFTAR INVENTARIS --}}
     <div class="space-y-4">
 
-        <flux:heading size="lg">
-            {{ __('inventory.item_list') }}
-        </flux:heading>
+        <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div>
+                <flux:heading size="lg">
+                    {{ __('inventory.item_list') }}
+                </flux:heading>
+
+                <flux:text size="sm" class="mt-1">
+                    Daftar seluruh eksemplar fisik buku.
+                </flux:text>
+            </div>
+        </div>
 
         {{-- PENCARIAN DAN FILTER --}}
-        <div class="flex flex-col gap-3 lg:flex-row">
+        <div class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
+            <div class="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_220px_190px]">
 
-            <flux:input
-                wire:model.live.debounce.300ms="search"
-                icon="magnifying-glass"
-                :placeholder="__('inventory.search_placeholder')"
-                class="flex-1"
-            />
+                <flux:input
+                    wire:model.live.debounce.300ms="search"
+                    icon="magnifying-glass"
+                    :placeholder="__('inventory.search_placeholder')"
+                />
 
-            <flux:select
-                wire:model.live="filterCondition"
-                class="lg:w-52"
-            >
-                <flux:select.option value="">
-                    {{ __('inventory.all_conditions') }}
-                </flux:select.option>
-
-                @foreach (\App\Models\BookItem::CONDITIONS as $condition)
-                    <flux:select.option value="{{ $condition }}">
-                        {{ __('inventory.conditions.' . $condition) }}
+                <flux:select wire:model.live="filterCondition">
+                    <flux:select.option value="">
+                        {{ __('inventory.all_conditions') }}
                     </flux:select.option>
-                @endforeach
-            </flux:select>
 
-            <flux:select
-                wire:model.live="filterStatus"
-                class="lg:w-48"
-            >
-                <flux:select.option value="">
-                    {{ __('inventory.all_statuses') }}
-                </flux:select.option>
+                    @foreach (BookItem::CONDITIONS as $condition)
+                        <flux:select.option value="{{ $condition }}">
+                            {{ __('inventory.conditions.' . $condition) }}
+                        </flux:select.option>
+                    @endforeach
+                </flux:select>
 
-                <flux:select.option value="tersedia">
-                    {{ __('inventory.available') }}
-                </flux:select.option>
+                <flux:select wire:model.live="filterStatus">
+                    <flux:select.option value="">
+                        {{ __('inventory.all_statuses') }}
+                    </flux:select.option>
 
-                <flux:select.option value="dipinjam">
-                    {{ __('inventory.borrowed') }}
-                </flux:select.option>
-            </flux:select>
+                    <flux:select.option value="tersedia">
+                        {{ __('inventory.available') }}
+                    </flux:select.option>
 
+                    <flux:select.option value="dipinjam">
+                        {{ __('inventory.borrowed') }}
+                    </flux:select.option>
+                </flux:select>
+
+            </div>
         </div>
 
         {{-- TABEL INVENTARIS --}}
         <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">
 
-            <table class="w-full text-sm">
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
 
-                <thead class="bg-zinc-50 dark:bg-zinc-800">
-                    <tr>
-                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.book_title') }}</th>
-                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.barcode') }}</th>
-                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.batch') }}</th>
-                        <th class="px-4 py-3 text-center font-medium">{{ __('inventory.condition') }}</th>
-                        <th class="px-4 py-3 text-center font-medium">{{ __('inventory.status') }}</th>
-                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.location') }}</th>
-                        <th class="px-4 py-3 text-right font-medium">{{ __('inventory.actions') }}</th>
-                    </tr>
-                </thead>
-
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
-
-                    @forelse ($this->items as $item)
-
-                        <tr wire:key="inventory-item-{{ $item->id }}">
-
-                            <td class="px-4 py-3">
-                                <div class="font-medium">
-                                    {{ $item->book->title }}
-                                </div>
-
-                                <div class="text-xs text-zinc-500">
-                                    {{ $item->book->author }}
-                                </div>
-                            </td>
-
-                            <td class="px-4 py-3">
-                                <span class="font-mono text-xs">
-                                    {{ $item->barcode }}
-                                </span>
-                            </td>
-
-                            <td class="px-4 py-3">
-                                <flux:badge size="sm">
-                                    {{ $item->purchaseBatch?->code ?? '-' }}
-                                </flux:badge>
-                            </td>
-
-                            <td class="px-4 py-3 text-center">
-
-                                @php
-                                    $conditionColor = match ($item->condition) {
-                                        'baru', 'baik' => 'green',
-                                        'rusak_ringan' => 'yellow',
-                                        'rusak_berat' => 'red',
-                                        default => 'zinc',
-                                    };
-                                @endphp
-
-                                <flux:badge
-                                    size="sm"
-                                    color="{{ $conditionColor }}"
-                                >
-                                    {{ __('inventory.conditions.' . $item->condition) }}
-                                </flux:badge>
-
-                            </td>
-
-                            <td class="px-4 py-3 text-center">
-
-                                @if ($item->status === 'tersedia')
-
-                                    <flux:badge color="green" size="sm">
-                                        {{ __('inventory.available') }}
-                                    </flux:badge>
-
-                                @else
-
-                                    <flux:badge color="blue" size="sm">
-                                        {{ __('inventory.borrowed') }}
-                                    </flux:badge>
-
-                                @endif
-
-                            </td>
-
-                            <td class="px-4 py-3">
-                                {{ $item->location ?: '-' }}
-                            </td>
-
-                            <td class="px-4 py-3 text-right">
-
-                                <flux:button
-                                    size="sm"
-                                    variant="ghost"
-                                    icon="pencil-square"
-                                    :disabled="$item->status === 'dipinjam'"
-                                    wire:click="editItem({{ $item->id }})"
-                                />
-
-                            </td>
-
-                        </tr>
-
-                    @empty
-
+                    <thead class="bg-zinc-50 dark:bg-zinc-800">
                         <tr>
-                            <td
-                                colspan="7"
-                                class="px-4 py-10 text-center text-zinc-500"
-                            >
-                                {{ __('inventory.empty_items') }}
-                            </td>
+                            <th class="px-4 py-3 text-left font-medium">
+                                {{ __('inventory.book_title') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium">
+                                {{ __('inventory.author') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium">
+                                {{ __('inventory.barcode') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium">
+                                {{ __('inventory.batch') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium">
+                                {{ __('inventory.condition') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium">
+                                {{ __('inventory.status') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium">
+                                {{ __('inventory.location') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium">
+                                {{ __('inventory.actions') }}
+                            </th>
                         </tr>
+                    </thead>
 
-                    @endforelse
+                    <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
 
-                </tbody>
+                        @forelse ($this->items as $item)
 
-            </table>
+                            <tr wire:key="inventory-item-{{ $item->id }}">
 
-        </div>
+                                <td class="px-4 py-4">
+                                    <div class="min-w-40">
+                                        <div class="px-4 py-3 text-zinc-600 dark:text-zinc-300">
+                                            {{ $book->title }}
+                                        </div>
+                                    </div>
+                                </td>
 
-        {{-- PAGINATION --}}
-        <div>
-            {{ $this->items->links() }}
+                                <td class="px-4 py-4">
+                                    <span class="rounded-md bg-zinc-100 px-2 py-1 font-mono text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                        {{ $book->author }}
+                                    </span>
+                                </td>
+
+                                <td class="px-4 py-4">
+                                    <span class="rounded-md bg-zinc-100 px-2 py-1 font-mono text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                        {{ $item->barcode }}
+                                    </span>
+                                </td>
+
+                                <td class="px-4 py-4">
+                                    <flux:badge size="sm" color="zinc">
+                                        {{ $item->purchaseBatch?->code ?? '-' }}
+                                    </flux:badge>
+                                </td>
+
+                                <td class="px-4 py-4 text-center">
+                                    @php
+                                        $conditionColor = match ($item->condition) {
+                                            'baru', 'baik' => 'green',
+                                            'rusak_ringan' => 'yellow',
+                                            'rusak_berat' => 'red',
+                                            default => 'zinc',
+                                        };
+                                    @endphp
+
+                                    <flux:badge
+                                        size="sm"
+                                        color="{{ $conditionColor }}"
+                                    >
+                                        {{ __('inventory.conditions.' . $item->condition) }}
+                                    </flux:badge>
+                                </td>
+
+                                <td class="px-4 py-4 text-center">
+                                    @if ($item->status === 'tersedia')
+                                        <flux:badge color="green" size="sm">
+                                            {{ __('inventory.available') }}
+                                        </flux:badge>
+                                    @else
+                                        <flux:badge color="blue" size="sm">
+                                            {{ __('inventory.borrowed') }}
+                                        </flux:badge>
+                                    @endif
+                                </td>
+
+                                <td class="px-4 py-4 text-zinc-600 dark:text-zinc-400">
+                                    {{ $item->location ?: '-' }}
+                                </td>
+
+                                <td class="px-4 py-4 text-right">
+                                    <flux:button
+                                        size="sm"
+                                        variant="ghost"
+                                        icon="pencil-square"
+                                        :disabled="$item->status === 'dipinjam'"
+                                        wire:click="editItem({{ $item->id }})"
+                                    />
+                                </td>
+
+                            </tr>
+
+                        @empty
+
+                            <tr>
+                                <td colspan="7" class="px-4 py-12 text-center">
+                                    <div class="flex flex-col items-center gap-2">
+                                        <flux:icon name="package-open" class="size-9 text-zinc-400" />
+
+                                        <flux:heading size="sm">
+                                            {{ __('inventory.empty_items') }}
+                                        </flux:heading>
+
+                                        <flux:text size="xs">
+                                            Belum ada item inventaris yang sesuai.
+                                        </flux:text>
+                                    </div>
+                                </td>
+                            </tr>
+
+                        @endforelse
+
+                    </tbody>
+
+                </table>
+            </div>
+
+            {{-- PAGINATION --}}
+            @if ($this->items->hasPages())
+                <div class="border-t border-zinc-200 px-4 py-3 dark:border-zinc-700">
+                    {{ $this->items->links() }}
+                </div>
+            @endif
+
         </div>
 
     </div>
 
-    {{-- RIWAYAT BATCH PEMBELIAN --}}
+    {{-- RIWAYAT BATCH --}}
     <div class="space-y-4">
 
-        <flux:heading size="lg">
-            {{ __('inventory.batch_history') }}
-        </flux:heading>
+        <div>
+            <flux:heading size="lg">
+                {{ __('inventory.batch_history') }}
+            </flux:heading>
 
-        <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">
+            <flux:text size="sm" class="mt-1">
+                Lima riwayat pembelian terakhir.
+            </flux:text>
+        </div>
 
-            <table class="w-full text-sm">
+        <div class="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
 
-                <thead class="bg-zinc-50 dark:bg-zinc-800">
-                    <tr>
-                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.batch_code') }}</th>
-                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.date') }}</th>
-                        <th class="px-4 py-3 text-left font-medium">{{ __('inventory.supplier') }}</th>
-                        <th class="px-4 py-3 text-center font-medium">{{ __('inventory.item_count') }}</th>
-                    </tr>
-                </thead>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
 
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
-
-                    @forelse ($this->batches as $batch)
-
-                        <tr wire:key="batch-{{ $batch->id }}">
-
-                            <td class="px-4 py-3 font-mono text-xs">
-                                {{ $batch->code }}
-                            </td>
-
-                            <td class="px-4 py-3">
-                                {{ $batch->purchased_at?->format('d/m/Y') ?? '-' }}
-                            </td>
-
-                            <td class="px-4 py-3">
-                                {{ $batch->supplier ?: '-' }}
-                            </td>
-
-                            <td class="px-4 py-3 text-center">
-                                {{ $batch->book_items_count }}
-                            </td>
-
-                        </tr>
-
-                    @empty
-
+                    <thead class="bg-zinc-50 dark:bg-zinc-800">
                         <tr>
-                            <td colspan="4" class="px-4 py-8 text-center text-zinc-500">
-                                {{ __('inventory.empty_batches') }}
-                            </td>
+                            <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-300">
+                                {{ __('inventory.batch_code') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-300">
+                                {{ __('inventory.date') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-300">
+                                {{ __('inventory.supplier') }}
+                            </th>
+
+                            <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-300">
+                                {{ __('inventory.item_count') }}
+                            </th>
                         </tr>
+                    </thead>
 
-                    @endforelse
+                    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
 
-                </tbody>
+                        @forelse ($this->batches as $batch)
 
-            </table>
+                            <tr wire:key="batch-{{ $batch->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+
+                                <td class="px-4 py-4 font-mono text-xs">
+                                    {{ $batch->code }}
+                                </td>
+
+                                <td class="px-4 py-4 text-zinc-600 dark:text-zinc-400">
+                                    {{ $batch->purchased_at?->format('d/m/Y') ?? '-' }}
+                                </td>
+
+                                <td class="px-4 py-4 text-zinc-600 dark:text-zinc-400">
+                                    {{ $batch->supplier ?: '-' }}
+                                </td>
+
+                                <td class="px-4 py-4 text-center">
+                                    <flux:badge color="zinc">
+                                        {{ $batch->book_items_count }}
+                                    </flux:badge>
+                                </td>
+
+                            </tr>
+
+                        @empty
+
+                            <tr>
+                                <td colspan="4" class="px-4 py-10 text-center text-zinc-500">
+                                    {{ __('inventory.empty_batches') }}
+                                </td>
+                            </tr>
+
+                        @endforelse
+
+                    </tbody>
+
+                </table>
+            </div>
 
         </div>
 
@@ -789,29 +790,15 @@ new class extends Component
 
         <form wire:submit="createBatch" class="space-y-5">
 
-            <flux:heading size="lg">
-                {{ __('inventory.add_batch') }}
-            </flux:heading>
+            <div>
+                <flux:heading size="lg">
+                    {{ __('inventory.add_batch') }}
+                </flux:heading>
 
-            <flux:text>
-                {{ __('inventory.batch_description') }}
-            </flux:text>
-
-            <flux:select
-                wire:model="book_id"
-                :label="__('inventory.book_title')"
-                :placeholder="__('inventory.select_book')"
-            >
-
-                @foreach ($this->books as $book)
-
-                    <flux:select.option value="{{ $book->id }}">
-                        {{ $book->title }} - {{ $book->author }}
-                    </flux:select.option>
-
-                @endforeach
-
-            </flux:select>
+                <flux:text size="sm" class="mt-1">
+                    {{ __('inventory.batch_description') }}
+                </flux:text>
+            </div>
 
             <flux:input
                 wire:model="quantity"
@@ -837,15 +824,11 @@ new class extends Component
                 wire:model="initialCondition"
                 :label="__('inventory.initial_condition')"
             >
-
-                @foreach (\App\Models\BookItem::CONDITIONS as $condition)
-
+                @foreach (BookItem::CONDITIONS as $condition)
                     <flux:select.option value="{{ $condition }}">
                         {{ __('inventory.conditions.' . $condition) }}
                     </flux:select.option>
-
                 @endforeach
-
             </flux:select>
 
             <flux:input
@@ -860,7 +843,7 @@ new class extends Component
                 rows="3"
             />
 
-            <div class="flex justify-end gap-2">
+            <div class="flex justify-end gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-700">
 
                 <flux:modal.close>
                     <flux:button variant="ghost">
@@ -872,6 +855,7 @@ new class extends Component
                     type="submit"
                     variant="primary"
                     wire:loading.attr="disabled"
+                    wire:target="createBatch"
                 >
                     <span wire:loading.remove wire:target="createBatch">
                         {{ __('inventory.save_batch') }}
@@ -893,23 +877,25 @@ new class extends Component
 
         <form wire:submit="updateItem" class="space-y-5">
 
-            <flux:heading size="lg">
-                {{ __('inventory.edit_item_title') }}
-            </flux:heading>
+            <div>
+                <flux:heading size="lg">
+                    {{ __('inventory.edit_item_title') }}
+                </flux:heading>
+
+                <flux:text size="sm" class="mt-1">
+                    {{ $book->title }}
+                </flux:text>
+            </div>
 
             <flux:select
                 wire:model="editCondition"
                 :label="__('inventory.book_condition')"
             >
-
-                @foreach (\App\Models\BookItem::CONDITIONS as $condition)
-
+                @foreach (BookItem::CONDITIONS as $condition)
                     <flux:select.option value="{{ $condition }}">
                         {{ __('inventory.conditions.' . $condition) }}
                     </flux:select.option>
-
                 @endforeach
-
             </flux:select>
 
             <flux:input
@@ -918,7 +904,7 @@ new class extends Component
                 :placeholder="__('inventory.location_example_b')"
             />
 
-            <div class="flex justify-end gap-2">
+            <div class="flex justify-end gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-700">
 
                 <flux:modal.close>
                     <flux:button variant="ghost">
@@ -929,6 +915,8 @@ new class extends Component
                 <flux:button
                     type="submit"
                     variant="primary"
+                    wire:loading.attr="disabled"
+                    wire:target="updateItem"
                 >
                     {{ __('inventory.save_changes') }}
                 </flux:button>

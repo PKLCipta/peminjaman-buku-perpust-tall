@@ -19,6 +19,7 @@ new class extends Component
 
     public ?int $userId = null;
     public string $name = '';
+    public string $username = '';
     public string $email = '';
     public string $password = '';
     public string $role = 'member';
@@ -53,7 +54,7 @@ new class extends Component
     {
         abort_unless(auth()->user()->role === 'admin', 403);
 
-        $this->reset(['userId', 'name', 'email', 'password', 'role']);
+        $this->reset(['userId', 'name','username', 'email', 'password', 'role']);
 
         $this->role = 'member';
 
@@ -76,6 +77,7 @@ new class extends Component
 
         $this->userId = $user->id;
         $this->name = $user->name;
+        $this->username = $user->username ?? '';
         $this->email = $user->email;
         $this->role = $user->role;
         $this->password = '';
@@ -94,6 +96,7 @@ new class extends Component
 
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:255'],
+            'username' => ['required', 'string', 'max:255'],
             'email' => [
                 'required',
                 'email',
@@ -158,6 +161,7 @@ new class extends Component
             $this->reset([
                 'userId',
                 'name',
+                'username',
                 'email',
                 'password',
                 'role'
@@ -301,6 +305,9 @@ new class extends Component
                         {{ __('users.name') }}
                     </th>
                     <th class="px-4 py-3 text-left font-medium">
+                        {{ __('users.username') }}
+                    </th>
+                    <th class="px-4 py-3 text-left font-medium">
                         {{ __('users.email') }}
                     </th>
                     <th class="px-4 py-3 text-left font-medium">
@@ -321,6 +328,10 @@ new class extends Component
 
                     <td class="px-4 py-3">
                         {{ $user->name }}
+                    </td>
+
+                    <td class="px-4 py-3">
+                        {{ $user->username }}
                     </td>
 
                     <td class="px-4 py-3">
@@ -379,6 +390,8 @@ new class extends Component
             </flux:heading>
 
             <flux:input wire:model="name" :label="__('users.name')" />
+
+            <flux:input wire:model="username" :label="__('users.username')" />
 
             <flux:input wire:model="email" type="email" :label="__('users.email')" />
 

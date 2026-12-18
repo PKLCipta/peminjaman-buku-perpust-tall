@@ -22,7 +22,6 @@
     ['dashboard', 'home', __('navigation.dashboard'), $staff],
     ['categories', 'tag', __('navigation.categories'), $staff],
     ['books', 'book-open', __('navigation.books'), $staff],
-    ['inventory', 'archive-box', 'Manajemen Inventaris', $staff],
     ['users', 'users', __('navigation.users'), $admin],
     ['reports', 'document-chart-bar', __('navigation.reports'), $admin],
     ['analytics', 'chart-bar', 'Analitik', $admin],

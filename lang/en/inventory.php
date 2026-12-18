@@ -25,6 +25,7 @@ return [
     'search_placeholder' => 'Search title, barcode, location, or batch code...',
     'book_title' => 'Book Title',
     'select_book' => 'Select a book',
+    'author' => 'Author',
     'quantity' => 'Number of Copies',
     'purchase_date' => 'Purchase Date',
     'supplier' => 'Supplier',

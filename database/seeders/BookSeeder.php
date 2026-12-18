@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Book;
 use App\Models\BookItem;
+use App\Models\Category;
 use App\Models\PurchaseBatch;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -23,8 +24,13 @@ class BookSeeder extends Seeder
                 ]
             );
 
+            $categoryIds = Category::query()->pluck('id');
+
             Book::factory()
                 ->count(15)
+                ->sequence(fn () => [
+                    'category_id' => $categoryIds->random(),
+                ])
                 ->create()
                 ->each(function (Book $book) use ($batch): void {
                     $stock = (int) $book->stock;

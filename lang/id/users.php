@@ -11,6 +11,7 @@ return [
     'role' => 'Peran',
     'created' => 'Dibuat',
     'password' => 'Kata Sandi',
+    'username' => 'Nama Pengguna',
 
     'admin' => 'Administrator',
     'petugas' => 'Petugas',

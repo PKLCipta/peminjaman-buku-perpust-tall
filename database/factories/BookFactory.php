@@ -14,7 +14,8 @@ class BookFactory extends Factory
     public function definition(): array
     {
         return [
-            'category_id' => Category::factory(),
+            'category_id' => Category::query()->inRandomOrder()->value('id')
+                ?? Category::factory(),
             'title' => fake()->sentence(3),
             'author' => fake()->name(),
             'publisher' => fake()->company(),

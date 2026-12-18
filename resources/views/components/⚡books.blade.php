@@ -385,6 +385,15 @@ new class extends Component
 
                                 <flux:button
                                     size="sm"
+                                    icon="archive-box"
+                                    variant="ghost"
+                                    :href="route('books.items', $book)"
+                                    wire:navigate
+                                    tooltip="Kelola eksemplar"
+                                />
+
+                                <flux:button
+                                    size="sm"
                                     icon="trash"
                                     variant="ghost"
                                     color="danger"
