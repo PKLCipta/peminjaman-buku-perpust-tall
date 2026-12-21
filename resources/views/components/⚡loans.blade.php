@@ -52,11 +52,25 @@ new class extends Component
         $this->resetPage();
     }
 
+    // ==========================================
+    // ROLE
+    // ==========================================
+
     #[Computed]
     public function isStaff(): bool
     {
         return in_array(auth()->user()->role, ['admin', 'petugas']);
     }
+
+    #[Computed]
+    public function isPetugas(): bool
+    {
+        return in_array(auth()->user()->role, ['admin', 'petugas'], true);
+    }
+
+    // ==========================================
+    // DATA PEMINJAMAN
+    // ==========================================
 
     #[Computed]
     public function loans()
@@ -222,19 +236,19 @@ new class extends Component
             }
 
             Flux::toast(
-                text: 'Terjadi kesalahan saat mengajukan peminjaman.',
+                text: __('loans.borrow_error'),
                 variant: 'danger'
             );
         }
     }
 
     // ==========================================
-    // PETUGAS/ADMIN: MEMBUAT TRANSAKSI
+    // PETUGAS: MEMBUAT TRANSAKSI
     // ==========================================
 
     public function staffCreate(): void
     {
-        abort_unless($this->isStaff, 403);
+        abort_unless($this->isPetugas, 403);
 
         $this->reset([
             'loanId',
@@ -253,7 +267,7 @@ new class extends Component
 
     public function saveStaff(): void
     {
-        abort_unless($this->isStaff, 403);
+        abort_unless($this->isPetugas, 403);
 
         $this->validate([
             'user_id' => [
@@ -279,8 +293,6 @@ new class extends Component
 
         try {
             $result = DB::transaction(function () {
-                // Kunci buku agar transaksi tidak mengambil
-                // inventaris yang sama secara bersamaan.
                 $book = Book::query()
                     ->whereKey($this->book_id)
                     ->lockForUpdate()
@@ -290,7 +302,6 @@ new class extends Component
                     return 'book_unavailable';
                 }
 
-                // Ambil satu eksemplar yang tersedia.
                 $bookItem = BookItem::query()
                     ->where('book_id', $book->id)
                     ->borrowable()
@@ -302,8 +313,6 @@ new class extends Component
                     return 'book_unavailable';
                 }
 
-                // Cegah anggota meminjam buku yang sama
-                // ketika transaksi sebelumnya masih aktif.
                 $activeLoan = Loan::query()
                     ->where('user_id', $this->user_id)
                     ->where('book_id', $book->id)
@@ -314,12 +323,10 @@ new class extends Component
                     return 'active_loan';
                 }
 
-                // Tandai inventaris sebagai dipinjam.
                 $bookItem->update([
                     'status' => 'dipinjam',
                 ]);
 
-                // Buat transaksi peminjaman.
                 $loan = Loan::create([
                     'kode' => 'PJM'.now()->format('ymdHis').Str::upper(Str::random(3)),
                     'user_id' => $this->user_id,
@@ -331,7 +338,6 @@ new class extends Component
                     'petugas_id' => auth()->id(),
                 ]);
 
-                // Catat aktivitas.
                 activity()
                     ->causedBy(auth()->user())
                     ->performedOn($loan)
@@ -353,10 +359,7 @@ new class extends Component
                     default => __('loans.book_unavailable'),
                 };
 
-                $this->addError(
-                    $result === 'active_loan' ? 'book_id' : 'book_id',
-                    $message
-                );
+                $this->addError('book_id', $message);
 
                 return;
             }
@@ -368,13 +371,13 @@ new class extends Component
 
             Flux::modal('staff-loan-form')->close();
 
-            Flux::toast('Transaksi peminjaman berhasil dibuat.');
+            Flux::toast(__('loans.transaction_success'));
 
         } catch (\Throwable $e) {
             Log::error('Gagal membuat transaksi petugas: '.$e->getMessage());
 
             Flux::toast(
-                text: 'Terjadi kesalahan saat membuat transaksi.',
+                text: __('loans.transaction_error'),
                 variant: 'danger'
             );
         }
@@ -420,7 +423,7 @@ new class extends Component
             Flux::toast(
                 text: $e->getMessage() === __('loans.cancel_failed')
                     ? __('loans.cancel_failed')
-                    : 'Terjadi kesalahan saat membatalkan peminjaman.',
+                    : __('loans.cancel_error'),
                 variant: 'danger'
             );
         }
@@ -442,11 +445,8 @@ new class extends Component
                     return __('loans.already_processed');
                 }
 
-                // Kunci data buku agar persetujuan untuk
-                // judul yang sama diproses secara bergantian.
                 $book = Book::lockForUpdate()->findOrFail($loan->book_id);
 
-                // Cari satu item fisik yang layak dipinjam.
                 $bookItem = BookItem::query()
                     ->where('book_id', $book->id)
                     ->borrowable()
@@ -458,12 +458,10 @@ new class extends Component
                     return __('loans.out_of_stock');
                 }
 
-                // Tandai item fisik sebagai dipinjam.
                 $bookItem->update([
                     'status' => 'dipinjam',
                 ]);
 
-                // Hubungkan transaksi dengan item fisik.
                 $loan->update([
                     'book_item_id' => $bookItem->id,
                     'status' => 'dipinjam',
@@ -497,7 +495,7 @@ new class extends Component
             Log::error('Gagal menyetujui peminjaman: '.$e->getMessage());
 
             Flux::toast(
-                text: 'Terjadi kesalahan saat menyetujui peminjaman.',
+                text: __('loans.approve_error'),
                 variant: 'danger'
             );
         }
@@ -544,7 +542,7 @@ new class extends Component
             Flux::toast(
                 text: $e->getMessage() === __('loans.already_processed')
                     ? __('loans.already_processed')
-                    : 'Terjadi kesalahan saat menolak peminjaman.',
+                    : __('loans.reject_error'),
                 variant: 'danger'
             );
         }
@@ -608,12 +606,10 @@ new class extends Component
                     return 'already_processed';
                 }
 
-                // Pastikan transaksi terhubung dengan item fisik.
                 if (! $loan->book_item_id) {
                     return 'item_not_linked';
                 }
 
-                // Kunci item fisik yang sedang dipinjam.
                 $bookItem = BookItem::lockForUpdate()
                     ->findOrFail($loan->book_item_id);
 
@@ -636,13 +632,11 @@ new class extends Component
 
                 $denda = $terlambat * Loan::DENDA_PER_HARI;
 
-                // Kembalikan status dan kondisi item fisik.
                 $bookItem->update([
                     'status' => 'tersedia',
                     'condition' => $this->returnCondition,
                 ]);
 
-                // Perbarui transaksi peminjaman.
                 $loan->update([
                     'tanggal_dikembalikan' => $dikembalikan,
                     'total_denda' => $denda,
@@ -670,8 +664,8 @@ new class extends Component
 
             if ($result !== 'success') {
                 $message = match ($result) {
-                    'item_not_linked' => 'Peminjaman belum terhubung dengan item fisik. Lakukan backfill terlebih dahulu.',
-                    'item_invalid' => 'Status atau identitas item fisik tidak sesuai.',
+                    'item_not_linked' => __('loans.missing_book_item'),
+                    'item_invalid' => __('loans.invalid_book_item'),
                     default => __('loans.already_processed'),
                 };
 
@@ -701,7 +695,7 @@ new class extends Component
             Log::error('Gagal memproses pengembalian: '.$e->getMessage());
 
             Flux::toast(
-                text: 'Terjadi kesalahan saat memproses pengembalian.',
+                text: __('loans.return_error'),
                 variant: 'danger'
             );
         }
@@ -717,15 +711,15 @@ new class extends Component
             {{ __('loans.title') }}
         </flux:heading>
 
-        @if ($this->isStaff)
+        @if ($this->isPetugas)
             <flux:button
                 variant="primary"
                 icon="plus"
                 wire:click="staffCreate"
             >
-                Tambah Peminjaman
+                {{ __('loans.add_loan') }}
             </flux:button>
-        @else
+        @elseif (auth()->user()->role === 'member')
             <flux:button
                 variant="primary"
                 icon="plus"
@@ -844,7 +838,7 @@ new class extends Component
 
                         <td class="px-4 py-3 text-right text-zinc-600 dark:text-zinc-300">
                             {{ $loan->total_denda > 0
-                                ? 'Rp ' . number_format($loan->total_denda, 0, ',', '.')
+                                ? 'Rp '.number_format($loan->total_denda, 0, ',', '.')
                                 : '-' }}
                         </td>
 
@@ -941,256 +935,292 @@ new class extends Component
     </div>
 
     {{-- Modal tambah transaksi petugas --}}
-    <flux:modal name="staff-loan-form" class="md:w-96">
-        <form wire:submit="saveStaff" class="space-y-5">
+    @if ($this->isPetugas)
+        <flux:modal name="staff-loan-form" class="md:w-96">
+            <form wire:submit="saveStaff" class="space-y-5">
+                <div>
+                    <flux:heading size="lg">
+                        {{ __('loans.add_loan') }}
+                    </flux:heading>
 
-            <div>
+                    <flux:text size="sm" class="mt-1">
+                        {{ __('loans.staff_description') }}
+                    </flux:text>
+                </div>
+
+                {{-- Pilih anggota --}}
+                <flux:select
+                    wire:model="user_id"
+                    :label="__('loans.borrower_name')"
+                    :placeholder="__('loans.select_member')"
+                >
+                    @foreach ($this->members as $member)
+                        <flux:select.option value="{{ $member->id }}">
+                            {{ $member->name }}
+                        </flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                @error('user_id')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
+
+                {{-- Pilih buku --}}
+                <flux:select
+                    wire:model="book_id"
+                    :label="__('loans.book_title')"
+                    :placeholder="__('loans.select_book')"
+                >
+                    @foreach ($this->availableBooks as $book)
+                        <flux:select.option value="{{ $book->id }}">
+                            {{ $book->title }}
+                            ({{ __('loans.available') }} {{ $book->available_stock }})
+                        </flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                @error('book_id')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
+
+                {{-- Tanggal pinjam --}}
+                <flux:input
+                    wire:model="tanggal_pinjam"
+                    type="date"
+                    :label="__('loans.borrow_date_label')"
+                />
+
+                @error('tanggal_pinjam')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
+
+                {{-- Tanggal kembali --}}
+                <flux:input
+                    wire:model="tanggal_kembali"
+                    type="date"
+                    :label="__('loans.due_date_label')"
+                />
+
+                @error('tanggal_kembali')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
+
+                <flux:text size="sm">
+                    {{ __('loans.fine_description', [
+                        'fine' => 'Rp '.number_format(
+                            Loan::DENDA_PER_HARI,
+                            0,
+                            ',',
+                            '.'
+                        ),
+                    ]) }}
+                </flux:text>
+
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="ghost">
+                            {{ __('loans.cancel_button') }}
+                        </flux:button>
+                    </flux:modal.close>
+
+                    <flux:button
+                        type="submit"
+                        variant="primary"
+                        wire:loading.attr="disabled"
+                        wire:target="saveStaff"
+                    >
+                        <span wire:loading.remove wire:target="saveStaff">
+                            {{ __('loans.save_transaction') }}
+                        </span>
+
+                        <span wire:loading wire:target="saveStaff">
+                            {{ __('loans.saving') }}
+                        </span>
+                    </flux:button>
+                </div>
+            </form>
+        </flux:modal>
+    @endif
+
+    {{-- Modal pengajuan peminjaman anggota --}}
+    @if (auth()->user()->role === 'member')
+        <flux:modal name="loan-form" class="md:w-96">
+            <form wire:submit="save" class="space-y-6">
                 <flux:heading size="lg">
-                    Tambah Peminjaman
+                    {{ __('loans.borrow_book') }}
                 </flux:heading>
 
-                <flux:text size="sm" class="mt-1">
-                    Buat transaksi peminjaman langsung untuk anggota.
-                </flux:text>
-            </div>
-
-            {{-- Pilih anggota --}}
-            <flux:select
-                wire:model="user_id"
-                label="Nama Peminjam"
-                placeholder="Pilih anggota"
-            >
-                @foreach ($this->members as $member)
-                    <flux:select.option value="{{ $member->id }}">
-                        {{ $member->name }}
-                    </flux:select.option>
-                @endforeach
-            </flux:select>
-
-            @error('user_id')
-                <flux:text color="red" size="sm">
-                    {{ $message }}
-                </flux:text>
-            @enderror
-
-            {{-- Pilih buku --}}
-            <flux:select
-                wire:model="book_id"
-                label="Buku"
-                placeholder="Pilih buku"
-            >
-                @foreach ($this->availableBooks as $book)
-                    <flux:select.option value="{{ $book->id }}">
-                        {{ $book->title }}
-                        (Tersedia: {{ $book->available_stock }})
-                    </flux:select.option>
-                @endforeach
-            </flux:select>
-
-            @error('book_id')
-                <flux:text color="red" size="sm">
-                    {{ $message }}
-                </flux:text>
-            @enderror
-
-            {{-- Tanggal pinjam --}}
-            <flux:input
-                wire:model="tanggal_pinjam"
-                type="date"
-                label="Tanggal Pinjam"
-            />
-
-            @error('tanggal_pinjam')
-                <flux:text color="red" size="sm">
-                    {{ $message }}
-                </flux:text>
-            @enderror
-
-            {{-- Tanggal kembali --}}
-            <flux:input
-                wire:model="tanggal_kembali"
-                type="date"
-                label="Tanggal Kembali"
-            />
-
-            @error('tanggal_kembali')
-                <flux:text color="red" size="sm">
-                    {{ $message }}
-                </flux:text>
-            @enderror
-
-            <flux:text size="sm">
-                Denda keterlambatan:
-                Rp {{ number_format(
-                    \App\Models\Loan::DENDA_PER_HARI,
-                    0,
-                    ',',
-                    '.'
-                ) }} / hari.
-            </flux:text>
-
-            <div class="flex justify-end gap-2">
-                <flux:modal.close>
-                    <flux:button variant="ghost">
-                        Batal
-                    </flux:button>
-                </flux:modal.close>
-
-                <flux:button
-                    type="submit"
-                    variant="primary"
-                    wire:loading.attr="disabled"
-                    wire:target="saveStaff"
+                <flux:select
+                    wire:model="book_id"
+                    :label="__('loans.book')"
+                    :placeholder="__('loans.select_book')"
                 >
-                    <span wire:loading.remove wire:target="saveStaff">
-                        Simpan Transaksi
-                    </span>
+                    @foreach ($this->availableBooks as $book)
+                        <flux:select.option value="{{ $book->id }}">
+                            {{ $book->title }}
+                            ({{ __('loans.stock') }} {{ $book->available_stock }})
+                        </flux:select.option>
+                    @endforeach
+                </flux:select>
 
-                    <span wire:loading wire:target="saveStaff">
-                        Menyimpan...
-                    </span>
-                </flux:button>
-            </div>
+                @error('book_id')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
 
-        </form>
-    </flux:modal>
+                <flux:input
+                    wire:model="tanggal_pinjam"
+                    type="date"
+                    :label="__('loans.borrow_date_label')"
+                />
 
-    {{-- Modal pengajuan peminjaman --}}
-    <flux:modal name="loan-form" class="md:w-96">
-        <form wire:submit="save" class="space-y-6">
-            <flux:heading size="lg">
-                {{ __('loans.borrow_book') }}
-            </flux:heading>
+                @error('tanggal_pinjam')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
 
-            <flux:select
-                wire:model="book_id"
-                :label="__('loans.book')"
-                :placeholder="__('loans.select_book')"
-            >
-                @foreach ($this->availableBooks as $book)
-                    <flux:select.option value="{{ $book->id }}">
-                        {{ $book->title }} ({{ __('loans.stock') }} {{ $book->available_stock }})
-                    </flux:select.option>
-                @endforeach
-            </flux:select>
+                <flux:input
+                    wire:model="tanggal_kembali"
+                    type="date"
+                    :label="__('loans.due_date_label')"
+                />
 
-            <flux:input
-                wire:model="tanggal_pinjam"
-                type="date"
-                :label="__('loans.borrow_date_label')"
-            />
+                @error('tanggal_kembali')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
 
-            <flux:input
-                wire:model="tanggal_kembali"
-                type="date"
-                :label="__('loans.due_date_label')"
-            />
+                <flux:text size="sm">
+                    {{ __('loans.fine_description', [
+                        'fine' => 'Rp '.number_format(
+                            Loan::DENDA_PER_HARI,
+                            0,
+                            ',',
+                            '.'
+                        ),
+                    ]) }}
+                </flux:text>
 
-            <flux:text size="sm">
-                {{ __('loans.fine_description', [
-                    'fine' => 'Rp ' . number_format(
-                        \App\Models\Loan::DENDA_PER_HARI,
-                        0,
-                        ',',
-                        '.'
-                    )
-                ]) }}
-            </flux:text>
+                <div class="flex">
+                    <flux:spacer />
 
-            <div class="flex">
-                <flux:spacer />
-
-                <flux:button type="submit" variant="primary">
-                    {{ __('loans.submit') }}
-                </flux:button>
-            </div>
-        </form>
-    </flux:modal>
+                    <flux:button type="submit" variant="primary">
+                        {{ __('loans.submit') }}
+                    </flux:button>
+                </div>
+            </form>
+        </flux:modal>
+    @endif
 
     {{-- Modal pengembalian --}}
-    <flux:modal name="return-form" class="md:w-96">
-        <form wire:submit="processReturn" class="space-y-6">
-            <flux:heading size="lg">
-                {{ __('loans.return_process') }}
-            </flux:heading>
+    @if ($this->isStaff)
+        <flux:modal name="return-form" class="md:w-96">
+            <form wire:submit="processReturn" class="space-y-6">
+                <flux:heading size="lg">
+                    {{ __('loans.return_process') }}
+                </flux:heading>
 
-            @if ($this->selectedLoan)
-                <div class="space-y-1 text-sm">
-                    <div>
-                        <span class="text-zinc-500">
-                            {{ __('loans.book_label') }} :
-                        </span>
+                @if ($this->selectedLoan)
+                    <div class="space-y-1 text-sm">
+                        <div>
+                            <span class="text-zinc-500">
+                                {{ __('loans.book_label') }} :
+                            </span>
 
-                        {{ $this->selectedLoan->book->title }}
+                            {{ $this->selectedLoan->book->title }}
+                        </div>
+
+                        <div>
+                            <span class="text-zinc-500">
+                                {{ __('loans.borrower_label') }} :
+                            </span>
+
+                            {{ $this->selectedLoan->user->name }}
+                        </div>
+
+                        <div>
+                            <span class="text-zinc-500">
+                                {{ __('loans.due_date_label_detail') }} :
+                            </span>
+
+                            {{ $this->selectedLoan->tanggal_kembali->format('d M Y') }}
+                        </div>
                     </div>
+                @endif
 
-                    <div>
-                        <span class="text-zinc-500">
-                            {{ __('loans.borrower_label') }} :
-                        </span>
+                <flux:input
+                    wire:model="tanggal_dikembalikan"
+                    type="date"
+                    :label="__('loans.return_date_label')"
+                    :description="__('loans.fine_description', [
+                        'fine' => 'Rp '.number_format(
+                            Loan::DENDA_PER_HARI,
+                            0,
+                            ',',
+                            '.'
+                        ),
+                    ])"
+                />
 
-                        {{ $this->selectedLoan->user->name }}
-                    </div>
+                @error('tanggal_dikembalikan')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
 
-                    <div>
-                        <span class="text-zinc-500">
-                            {{ __('loans.due_date_label_detail') }} :
-                        </span>
+                <flux:select
+                    wire:model="returnCondition"
+                    :label="__('loans.return_condition')"
+                >
+                    <flux:select.option value="baru">
+                        {{ __('loans.condition_new') }}
+                    </flux:select.option>
 
-                        {{ $this->selectedLoan->tanggal_kembali->format('d M Y') }}
-                    </div>
+                    <flux:select.option value="baik">
+                        {{ __('loans.condition_good') }}
+                    </flux:select.option>
+
+                    <flux:select.option value="rusak_ringan">
+                        {{ __('loans.condition_minor_damage') }}
+                    </flux:select.option>
+
+                    <flux:select.option value="rusak_berat">
+                        {{ __('loans.condition_major_damage') }}
+                    </flux:select.option>
+                </flux:select>
+
+                @error('returnCondition')
+                    <flux:text color="red" size="sm">
+                        {{ $message }}
+                    </flux:text>
+                @enderror
+
+                <flux:textarea
+                    wire:model="keterangan"
+                    :label="__('loans.notes')"
+                    rows="2"
+                    :placeholder="__('loans.notes_placeholder')"
+                />
+
+                <div class="flex">
+                    <flux:spacer />
+
+                    <flux:button type="submit" variant="primary">
+                        {{ __('loans.save_return') }}
+                    </flux:button>
                 </div>
-            @endif
-
-            <flux:input
-                wire:model="tanggal_dikembalikan"
-                type="date"
-                :label="__('loans.return_date_label')"
-                :description="__('loans.fine_description', [
-                    'fine' => 'Rp ' . number_format(
-                        \App\Models\Loan::DENDA_PER_HARI,
-                        0,
-                        ',',
-                        '.'
-                    )
-                ])"
-            />
-
-            <flux:select
-                wire:model="returnCondition"
-                label="Kondisi buku setelah dikembalikan"
-            >
-                <flux:select.option value="baru">
-                    Baru
-                </flux:select.option>
-
-                <flux:select.option value="baik">
-                    Baik
-                </flux:select.option>
-
-                <flux:select.option value="rusak_ringan">
-                    Rusak ringan
-                </flux:select.option>
-
-                <flux:select.option value="rusak_berat">
-                    Rusak berat
-                </flux:select.option>
-            </flux:select>
-
-            <flux:textarea
-                wire:model="keterangan"
-                :label="__('loans.notes')"
-                rows="2"
-                :placeholder="__('loans.notes_placeholder')"
-            />
-
-            <div class="flex">
-                <flux:spacer />
-
-                <flux:button type="submit" variant="primary">
-                    {{ __('loans.save_return') }}
-                </flux:button>
-            </div>
-        </form>
-    </flux:modal>
+            </form>
+        </flux:modal>
+    @endif
 </div>

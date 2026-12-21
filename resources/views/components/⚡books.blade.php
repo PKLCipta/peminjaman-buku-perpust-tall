@@ -23,10 +23,15 @@ new class extends Component
     public ?int $filterCategory = null;
 
     public ?int $bookId = null;
+
     public string $title = '';
+
     public string $author = '';
+
     public string $publisher = '';
+
     public ?int $category_id = null;
+
     public ?int $published_year = null;
 
     private const FIELDS = [
@@ -128,7 +133,7 @@ new class extends Component
                 'required',
                 'integer',
                 'min:1000',
-                'max:' . date('Y'),
+                'max:'.date('Y'),
             ],
         ]);
 
@@ -170,10 +175,10 @@ new class extends Component
             Flux::toast(__('books.saved'));
 
         } catch (\Throwable $e) {
-            Log::error('Gagal menyimpan data buku: ' . $e->getMessage());
+            Log::error('Gagal menyimpan data buku: '.$e->getMessage());
 
             Flux::toast(
-                text: 'Terjadi kesalahan saat menyimpan data buku.',
+                text: __('books.save_error'),
                 variant: 'danger'
             );
         }
@@ -227,7 +232,7 @@ new class extends Component
 
             if ($result === 'has_items') {
                 Flux::toast(
-                    text: 'Buku tidak dapat dihapus karena masih memiliki data inventaris.',
+                    text: __('books.cannot_delete_items'),
                     variant: 'danger'
                 );
 
@@ -236,7 +241,7 @@ new class extends Component
 
             if ($result === 'has_loans') {
                 Flux::toast(
-                    text: 'Buku tidak dapat dihapus karena memiliki riwayat peminjaman.',
+                    text: __('books.cannot_delete_loans'),
                     variant: 'danger'
                 );
 
@@ -254,7 +259,7 @@ new class extends Component
             ]);
 
             Flux::toast(
-                text: 'Terjadi kesalahan saat menghapus data buku.',
+                text: __('books.delete_error'),
                 variant: 'danger'
             );
         }
@@ -303,15 +308,41 @@ new class extends Component
 
             <thead class="bg-zinc-50 dark:bg-zinc-800">
                 <tr>
-                    <th class="px-4 py-3 text-left font-medium">Judul Buku</th>
-                    <th class="px-4 py-3 text-left font-medium">Penulis</th>
-                    <th class="px-4 py-3 text-left font-medium">Penerbit</th>
-                    <th class="px-4 py-3 text-left font-medium">Kategori</th>
-                    <th class="px-4 py-3 text-left font-medium">Tahun</th>
-                    <th class="px-4 py-3 text-center font-medium">Status</th>
-                    <th class="px-4 py-3 text-center font-medium">Total Eksemplar</th>
-                    <th class="px-4 py-3 text-center font-medium">Tersedia</th>
-                    <th class="px-4 py-3 text-right font-medium">Aksi</th>
+                    <th class="px-4 py-3 text-left font-medium">
+                        {{ __('books.table_title') }}
+                    </th>
+
+                    <th class="px-4 py-3 text-left font-medium">
+                        {{ __('books.table_author') }}
+                    </th>
+
+                    <th class="px-4 py-3 text-left font-medium">
+                        {{ __('books.table_publisher') }}
+                    </th>
+
+                    <th class="px-4 py-3 text-left font-medium">
+                        {{ __('books.table_category') }}
+                    </th>
+
+                    <th class="px-4 py-3 text-left font-medium">
+                        {{ __('books.table_year') }}
+                    </th>
+
+                    <th class="px-4 py-3 text-center font-medium">
+                        {{ __('books.table_status') }}
+                    </th>
+
+                    <th class="px-4 py-3 text-center font-medium">
+                        {{ __('books.total_copies') }}
+                    </th>
+
+                    <th class="px-4 py-3 text-center font-medium">
+                        {{ __('books.available_copies') }}
+                    </th>
+
+                    <th class="px-4 py-3 text-right font-medium">
+                        {{ __('books.actions') }}
+                    </th>
                 </tr>
             </thead>
 
@@ -345,19 +376,19 @@ new class extends Component
                         <td class="px-4 py-3 text-center">
                             @if ($book->total_eksemplar === 0)
                                 <flux:badge color="zinc">
-                                    Belum ada inventaris
+                                    {{ __('books.no_inventory') }}
                                 </flux:badge>
                             @elseif ($book->eksemplar_tersedia > 0)
                                 <flux:badge color="green">
-                                    Tersedia
+                                    {{ __('books.available') }}
                                 </flux:badge>
                             @elseif ($book->eksemplar_dipinjam > 0)
                                 <flux:badge color="blue">
-                                    Sedang dipinjam
+                                    {{ __('books.being_borrowed') }}
                                 </flux:badge>
                             @else
                                 <flux:badge color="red">
-                                    Tidak layak dipinjam
+                                    {{ __('books.not_borrowable') }}
                                 </flux:badge>
                             @endif
                         </td>
@@ -389,7 +420,7 @@ new class extends Component
                                     variant="ghost"
                                     :href="route('books.items', $book)"
                                     wire:navigate
-                                    tooltip="Kelola eksemplar"
+                                    :tooltip="__('books.manage_items')"
                                 />
 
                                 <flux:button

@@ -34,11 +34,11 @@ new class extends Component
     </div>
 
     {{-- Table --}}
-    <div class="mt-6 overflow-x-auto border rounded-xl">
+    <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">
 
-        <table class="w-full text-sm text-left">
+        <table class="w-full text-sm">
 
-            <thead class="bg-gray-100 dark:bg-zinc-800">
+            <thead class="bg-zinc-50 dark:bg-zinc-800">
                 <tr class="border-b dark:border-zinc-700">
                     <th class="p-3">{{ __('activity.number') }}</th>
                     <th class="p-3">{{ __('activity.user') }}</th>
