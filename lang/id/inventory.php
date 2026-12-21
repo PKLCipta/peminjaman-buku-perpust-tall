@@ -63,5 +63,5 @@ return [
     'item_list_description' => 'Daftar seluruh eksemplar fisik buku.',
     'no_matching_items' => 'Belum ada item inventaris yang sesuai.',
     'latest_batch_history' => 'Lima riwayat pembelian terakhir.',
-    'back_to_books'     => 'Kembali ke halaman buku',
+    'back_to_books' => 'Kembali ke halaman buku',
 ];

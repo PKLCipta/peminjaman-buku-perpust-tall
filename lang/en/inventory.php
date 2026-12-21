@@ -27,7 +27,7 @@ return [
     'save_changes' => 'Save Changes',
     'search_placeholder' => 'Search title, barcode, location, or batch code...',
     'book_title' => 'Book Title',
-    'back_to_books'     => 'Back to books',
+    'back_to_books' => 'Back to books   ',
     'select_book' => 'Select a book',
     'author' => 'Author',
     'quantity' => 'Number of Copies',
