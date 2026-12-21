@@ -1,13 +1,12 @@
-
 <?php
 
 use App\Models\Book;
 use App\Models\Loan;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
-use Illuminate\Database\Eloquent\Builder;
 
 new class extends Component
 {
@@ -122,9 +121,11 @@ new class extends Component
 
     {{-- Header --}}
     <div>
-        <flux:heading size="xl">Analitik Perpustakaan</flux:heading>
+        <flux:heading size="xl">
+            {{ __('analytics.title') }}
+        </flux:heading>
         <flux:text class="mt-1 text-zinc-500">
-            Statistik dan pola aktivitas peminjaman buku.
+            {{ __('analytics.description') }}
         </flux:text>
     </div>
 
@@ -132,42 +133,50 @@ new class extends Component
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
         <flux:card>
-            <flux:text class="text-zinc-500">Total Anggota</flux:text>
+            <flux:text class="text-zinc-500">
+                {{ __('analytics.total_members') }}
+            </flux:text>
             <flux:heading size="xl" class="mt-3">
                 {{ number_format($this->totalAnggota) }}
             </flux:heading>
             <flux:text class="mt-1 text-xs text-zinc-500">
-                Anggota terdaftar
+                {{ __('analytics.registered_members') }}
             </flux:text>
         </flux:card>
 
         <flux:card>
-            <flux:text class="text-zinc-500">Anggota Aktif</flux:text>
+            <flux:text class="text-zinc-500">
+                {{ __('analytics.active_members') }}
+            </flux:text>
             <flux:heading size="xl" class="mt-3">
                 {{ number_format($this->anggotaAktif) }}
             </flux:heading>
             <flux:text class="mt-1 text-xs text-zinc-500">
-                Aktif dalam 30 hari terakhir
+                {{ __('analytics.active_last_30_days') }}
             </flux:text>
         </flux:card>
 
         <flux:card>
-            <flux:text class="text-zinc-500">Total Peminjaman</flux:text>
+            <flux:text class="text-zinc-500">
+                {{ __('analytics.total_loans') }}
+            </flux:text>
             <flux:heading size="xl" class="mt-3">
                 {{ number_format($this->totalPeminjaman) }}
             </flux:heading>
             <flux:text class="mt-1 text-xs text-zinc-500">
-                Transaksi valid
+                {{ __('analytics.valid_transactions') }}
             </flux:text>
         </flux:card>
 
         <flux:card>
-            <flux:text class="text-zinc-500">Peminjaman Bulan Ini</flux:text>
+            <flux:text class="text-zinc-500">
+                {{ __('analytics.loans_this_month') }}
+            </flux:text>
             <flux:heading size="xl" class="mt-3">
                 {{ number_format($this->peminjamanBulanIni) }}
             </flux:heading>
             <flux:text class="mt-1 text-xs text-zinc-500">
-                Transaksi bulan berjalan
+                {{ __('analytics.monthly_transactions') }}
             </flux:text>
         </flux:card>
 
@@ -176,9 +185,11 @@ new class extends Component
     {{-- Chart --}}
     <flux:card>
         <div class="mb-5">
-            <flux:heading size="lg">Tren Peminjaman</flux:heading>
+            <flux:heading size="lg">
+                {{ __('analytics.loan_trends') }}
+            </flux:heading>
             <flux:text class="mt-1 text-sm text-zinc-500">
-                Statistik peminjaman selama 12 bulan terakhir.
+                {{ __('analytics.loan_trends_description') }}
             </flux:text>
         </div>
 
@@ -196,7 +207,7 @@ new class extends Component
                         data: {
                             labels: @js($this->trenPeminjaman->pluck('label')),
                             datasets: [{
-                                label: 'Peminjaman',
+                                label: @js(__('analytics.loans')),
                                 data: @js($this->trenPeminjaman->pluck('total')),
                                 borderColor: '#ec4899',
                                 backgroundColor: 'rgba(236, 72, 153, 0.10)',
@@ -239,9 +250,11 @@ new class extends Component
         {{-- Active Members --}}
         <flux:card>
             <div class="mb-4">
-                <flux:heading size="lg">Anggota Paling Aktif</flux:heading>
+                <flux:heading size="lg">
+                    {{ __('analytics.most_active_members') }}
+                </flux:heading>
                 <flux:text class="mt-1 text-sm text-zinc-500">
-                    Lima anggota dengan transaksi terbanyak.
+                    {{ __('analytics.most_active_members_description') }}
                 </flux:text>
             </div>
 
@@ -249,9 +262,15 @@ new class extends Component
                 <table class="w-full text-sm text-start">
                     <thead>
                         <tr class="border-b border-zinc-200 text-zinc-500 dark:border-zinc-700">
-                            <th class="py-3 text-start">Anggota</th>
-                            <th class="py-3 text-center">Peminjaman</th>
-                            <th class="py-3 text-end">Terakhir</th>
+                            <th class="py-3 text-start">
+                                {{ __('analytics.member') }}
+                            </th>
+                            <th class="py-3 text-center">
+                                {{ __('analytics.loan_count') }}
+                            </th>
+                            <th class="py-3 text-end">
+                                {{ __('analytics.last_loan') }}
+                            </th>
                         </tr>
                     </thead>
 
@@ -273,7 +292,7 @@ new class extends Component
                         @empty
                             <tr>
                                 <td colspan="3" class="py-6 text-center text-zinc-500">
-                                    Belum ada data anggota.
+                                    {{ __('analytics.no_members') }}
                                 </td>
                             </tr>
                         @endforelse
@@ -285,9 +304,11 @@ new class extends Component
         {{-- Popular Books --}}
         <flux:card>
             <div class="mb-4">
-                <flux:heading size="lg">Buku Terpopuler</flux:heading>
+                <flux:heading size="lg">
+                    {{ __('analytics.most_popular_books') }}
+                </flux:heading>
                 <flux:text class="mt-1 text-sm text-zinc-500">
-                    Lima buku dengan transaksi terbanyak.
+                    {{ __('analytics.most_popular_books_description') }}
                 </flux:text>
             </div>
 
@@ -295,9 +316,15 @@ new class extends Component
                 <table class="w-full text-sm text-start">
                     <thead>
                         <tr class="border-b border-zinc-200 text-zinc-500 dark:border-zinc-700">
-                            <th class="py-3 text-start">Judul Buku</th>
-                            <th class="py-3 text-start">Penulis</th>
-                            <th class="py-3 text-end">Dipinjam</th>
+                            <th class="py-3 text-start">
+                                {{ __('analytics.book_title') }}
+                            </th>
+                            <th class="py-3 text-start">
+                                {{ __('analytics.author') }}
+                            </th>
+                            <th class="py-3 text-end">
+                                {{ __('analytics.borrowed') }}
+                            </th>
                         </tr>
                     </thead>
 
@@ -317,7 +344,7 @@ new class extends Component
                         @empty
                             <tr>
                                 <td colspan="3" class="py-6 text-center text-zinc-500">
-                                    Belum ada data peminjaman buku.
+                                    {{ __('analytics.no_books') }}
                                 </td>
                             </tr>
                         @endforelse

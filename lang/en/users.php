@@ -12,6 +12,7 @@ return [
     'created' => 'Created At',
     'password' => 'Password',
     'username' => 'Username',
+    'action' => 'Action',
 
     'admin' => 'Administrator',
     'petugas' => 'Staff',

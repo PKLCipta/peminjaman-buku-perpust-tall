@@ -354,7 +354,7 @@ new class extends Component
                         {{ __('users.created') }}
                     </th>
                     <th class="px-4 py-3 text-right font-medium">
-                        Aksi
+                        {{ __('users.action') }}
                     </th>
                 </tr>
             </thead>

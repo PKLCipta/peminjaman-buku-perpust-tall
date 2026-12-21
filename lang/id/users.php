@@ -12,6 +12,7 @@ return [
     'created' => 'Dibuat',
     'password' => 'Kata Sandi',
     'username' => 'Nama Pengguna',
+    'action' => 'Aksi',
 
     'admin' => 'Administrator',
     'petugas' => 'Petugas',
