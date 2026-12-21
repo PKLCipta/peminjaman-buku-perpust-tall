@@ -19,16 +19,19 @@
 
     // [route, icon, label, tampil?]
     $menus = array_filter([
-    ['dashboard', 'home', __('navigation.dashboard'), $staff],
-    ['categories', 'tag', __('navigation.categories'), $staff],
-    ['books', 'book-open', __('navigation.books'), $staff],
-    ['users', 'users', __('navigation.users'), $admin],
-    ['reports', 'document-chart-bar', __('navigation.reports'), $admin],
-    ['analytics', 'chart-bar', 'Analitik', $admin],
-    ['activity-logs', 'clock', __('navigation.activity logs'), $admin],
-    ['catalog', 'book-open', __('navigation.catalog'), ! $role || $role === 'member'],
-    ['loans', 'clipboard-document-list', __('navigation.loans'), (bool) $role],
-    ['login', 'arrow-right-end-on-rectangle', 'Login', ! $role],
+        ['dashboard', 'home', __('navigation.dashboard'), $staff],
+        ['categories', 'tag', __('navigation.categories'), $staff],
+        ['books', 'book-open', __('navigation.books'), $staff],
+
+        ['users', 'users', __('navigation.users'), $admin],
+        ['members', 'user-plus', 'Anggota', $role === 'petugas'],
+
+        ['reports', 'document-chart-bar', __('navigation.reports'), $admin],
+        ['analytics', 'chart-bar', 'Analitik', $admin],
+        ['activity-logs', 'clock', __('navigation.activity logs'), $admin],
+        ['catalog', 'book-open', __('navigation.catalog'), ! $role || $role === 'member'],
+        ['loans', 'clipboard-document-list', __('navigation.loans'), (bool) $role],
+        ['login', 'arrow-right-end-on-rectangle', 'Login', ! $role],
     ], fn ($menu) => $menu[3]);
 
     $homeUrl = auth()->check() ? route('dashboard') : route('catalog');

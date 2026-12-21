@@ -57,6 +57,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('categories', 'categories')->name('categories');
         Route::livewire('books', 'books')->name('books');
         Route::livewire('books/{book}/items', 'inventory')->name('books.items');
+        Route::livewire('/members', 'users')->name('members');
     });
 
     // Semua role

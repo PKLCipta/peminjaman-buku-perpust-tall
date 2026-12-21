@@ -26,7 +26,10 @@ new class extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()->role === 'admin', 403);
+        abort_unless(
+            in_array(auth()->user()->role, ['admin', 'petugas']),
+            403
+        );
     }
 
     public function updatedSearch(): void
@@ -38,9 +41,13 @@ new class extends Component
     public function users()
     {
         return User::query()
+            ->when(auth()->user()->role === 'petugas', function ($q) {
+                $q->where('role', 'member');
+            })
             ->when($this->search, fn ($q) => $q->where(function ($q) {
                 $q->where('name', 'like', "%{$this->search}%")
-                  ->orWhere('email', 'like', "%{$this->search}%");
+                    ->orWhere('username', 'like', "%{$this->search}%")
+                    ->orWhere('email', 'like', "%{$this->search}%");
             }))
             ->latest()
             ->paginate(10);
@@ -52,9 +59,19 @@ new class extends Component
 
     public function create(): void
     {
-        abort_unless(auth()->user()->role === 'admin', 403);
+        abort_unless(
+            in_array(auth()->user()->role, ['admin', 'petugas']),
+            403
+        );
 
-        $this->reset(['userId', 'name','username', 'email', 'password', 'role']);
+        $this->reset([
+            'userId',
+            'name',
+            'username',
+            'email',
+            'password',
+            'role',
+        ]);
 
         $this->role = 'member';
 
@@ -69,9 +86,17 @@ new class extends Component
 
     public function edit(int $id): void
     {
-        abort_unless(auth()->user()->role === 'admin', 403);
+        abort_unless(
+            in_array(auth()->user()->role, ['admin', 'petugas']),
+            403
+        );
 
         $user = User::findOrFail($id);
+
+        // Petugas hanya boleh mengedit anggota
+        if (auth()->user()->role === 'petugas') {
+            abort_unless($user->role === 'member', 403);
+        }
 
         $this->resetValidation();
 
@@ -92,41 +117,64 @@ new class extends Component
 
     public function save(): void
     {
-        abort_unless(auth()->user()->role === 'admin', 403);
+        $isAdmin = auth()->user()->role === 'admin';
+        $isPetugas = auth()->user()->role === 'petugas';
 
-        $validated = $this->validate([
+        abort_unless($isAdmin || $isPetugas, 403);
+
+        // Jika petugas sedang mengedit, pastikan target adalah anggota
+        if ($isPetugas && $this->userId) {
+            $user = User::findOrFail($this->userId);
+            abort_unless($user->role === 'member', 403);
+        }
+
+        $rules = [
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['required', 'string', 'max:255'],
+            'username' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('users', 'username')->ignore($this->userId),
+            ],
             'email' => [
                 'required',
                 'email',
-                Rule::unique('users', 'email')->ignore($this->userId)
+                Rule::unique('users', 'email')->ignore($this->userId),
             ],
-            'role' => ['required', Rule::in(User::ROLES)],
             'password' => [
                 $this->userId ? 'nullable' : 'required',
                 'string',
-                'min:8'
+                'min:8',
             ],
-        ]);
+        ];
+
+        if ($isAdmin) {
+            $rules['role'] = ['required', Rule::in(User::ROLES)];
+        }
+
+        $validated = $this->validate($rules);
+
+        // Petugas tidak boleh menentukan role sendiri
+        if ($isPetugas) {
+            $validated['role'] = 'member';
+        }
 
         if (blank($validated['password'] ?? null)) {
             unset($validated['password']);
         }
 
         try {
-
-            // Memulai transaksi database
             DB::beginTransaction();
 
             if ($this->userId) {
-
-                // Update user
                 $user = User::findOrFail($this->userId);
+
+                if ($isPetugas) {
+                    abort_unless($user->role === 'member', 403);
+                }
 
                 $user->update($validated);
 
-                // Activity log edit
                 activity()
                     ->causedBy(auth()->user())
                     ->performedOn($user)
@@ -136,13 +184,9 @@ new class extends Component
                         'role' => $user->role,
                     ])
                     ->log("Mengubah data pengguna {$user->name}");
-
             } else {
-
-                // Tambah user
                 $user = User::create($validated);
 
-                // Activity log tambah
                 activity()
                     ->causedBy(auth()->user())
                     ->performedOn($user)
@@ -154,38 +198,31 @@ new class extends Component
                     ->log("Menambahkan pengguna {$user->name}");
             }
 
-            // Menyimpan seluruh perubahan
             DB::commit();
 
-            // Reset form
             $this->reset([
                 'userId',
                 'name',
                 'username',
                 'email',
                 'password',
-                'role'
+                'role',
             ]);
 
-            // Tutup modal
             Flux::modal('user-form')->close();
 
-            // Notifikasi berhasil
+            unset($this->users);
+
             Flux::toast(__('users.saved'));
-
         } catch (\Throwable $e) {
-
-            // Membatalkan seluruh perubahan
             if (DB::transactionLevel() > 0) {
                 DB::rollBack();
             }
 
-            // Menyimpan error ke log
             Log::error('Gagal menyimpan user', [
                 'error' => $e->getMessage(),
             ]);
 
-            // Notifikasi gagal
             Flux::toast('Gagal menyimpan data pengguna!');
         }
     }
@@ -356,9 +393,13 @@ new class extends Component
                         <div class="flex justify-end gap-2">
                             <flux:button size="sm" icon="pencil-square" wire:click="edit({{ $user->id }})" />
 
-                            @if ($user->id !== auth()->id())
-                            <flux:button size="sm" variant="danger" icon="trash"
-                                wire:click="confirmDelete({{ $user->id }})" />
+                            @if (auth()->user()->role === 'admin' && $user->id !== auth()->id())
+                                <flux:button
+                                    size="sm"
+                                    variant="danger"
+                                    icon="trash"
+                                    wire:click="confirmDelete({{ $user->id }})"
+                                />
                             @endif
                         </div>
                     </td>
@@ -395,13 +436,21 @@ new class extends Component
 
             <flux:input wire:model="email" type="email" :label="__('users.email')" />
 
-            <flux:select wire:model="role" :label="__('users.role')">
-                @foreach (User::ROLES as $r)
-                <flux:select.option value="{{ $r }}">
-                    {{ __('users.' . $r) }}
-                </flux:select.option>
-                @endforeach
-            </flux:select>
+            @if (auth()->user()->role === 'admin')
+                <flux:select wire:model="role" :label="__('users.role')">
+                    @foreach (User::ROLES as $r)
+                        <flux:select.option value="{{ $r }}">
+                            {{ __('users.' . $r) }}
+                        </flux:select.option>
+                    @endforeach
+                </flux:select>
+            @else
+                <flux:input
+                    label="Role"
+                    value="Anggota"
+                    disabled
+                />
+            @endif
 
             <flux:input wire:model="password" type="password" :label="__('users.password')"
                 :description="$userId ? __('users.password_optional') : null" viewable />

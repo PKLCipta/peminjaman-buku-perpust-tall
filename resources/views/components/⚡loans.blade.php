@@ -4,6 +4,7 @@
 use App\Models\Book;
 use App\Models\BookItem;
 use App\Models\Loan;
+use App\Models\User;
 use Carbon\Carbon;
 use Flux\Flux;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,8 @@ new class extends Component
     public ?int $loanId = null;
 
     public ?int $book_id = null;
+
+    public ?int $user_id = null;
 
     public string $tanggal_pinjam = '';
 
@@ -94,6 +97,15 @@ new class extends Component
                 'bookItems as available_stock' => fn ($query) => $query->borrowable(),
             ])
             ->orderBy('title')
+            ->get();
+    }
+
+    #[Computed]
+    public function members()
+    {
+        return User::query()
+            ->where('role', 'member')
+            ->orderBy('name')
             ->get();
     }
 
@@ -211,6 +223,158 @@ new class extends Component
 
             Flux::toast(
                 text: 'Terjadi kesalahan saat mengajukan peminjaman.',
+                variant: 'danger'
+            );
+        }
+    }
+
+    // ==========================================
+    // PETUGAS/ADMIN: MEMBUAT TRANSAKSI
+    // ==========================================
+
+    public function staffCreate(): void
+    {
+        abort_unless($this->isStaff, 403);
+
+        $this->reset([
+            'loanId',
+            'user_id',
+            'book_id',
+            'keterangan',
+        ]);
+
+        $this->tanggal_pinjam = now()->toDateString();
+        $this->tanggal_kembali = now()->addDays(7)->toDateString();
+
+        $this->resetValidation();
+
+        Flux::modal('staff-loan-form')->show();
+    }
+
+    public function saveStaff(): void
+    {
+        abort_unless($this->isStaff, 403);
+
+        $this->validate([
+            'user_id' => [
+                'required',
+                Rule::exists('users', 'id')
+                    ->where('role', 'member'),
+            ],
+            'book_id' => [
+                'required',
+                'exists:books,id',
+            ],
+            'tanggal_pinjam' => [
+                'required',
+                'date',
+                'after_or_equal:today',
+            ],
+            'tanggal_kembali' => [
+                'required',
+                'date',
+                'after:tanggal_pinjam',
+            ],
+        ]);
+
+        try {
+            $result = DB::transaction(function () {
+                // Kunci buku agar transaksi tidak mengambil
+                // inventaris yang sama secara bersamaan.
+                $book = Book::query()
+                    ->whereKey($this->book_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $book) {
+                    return 'book_unavailable';
+                }
+
+                // Ambil satu eksemplar yang tersedia.
+                $bookItem = BookItem::query()
+                    ->where('book_id', $book->id)
+                    ->borrowable()
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $bookItem) {
+                    return 'book_unavailable';
+                }
+
+                // Cegah anggota meminjam buku yang sama
+                // ketika transaksi sebelumnya masih aktif.
+                $activeLoan = Loan::query()
+                    ->where('user_id', $this->user_id)
+                    ->where('book_id', $book->id)
+                    ->whereIn('status', ['menunggu', 'dipinjam'])
+                    ->exists();
+
+                if ($activeLoan) {
+                    return 'active_loan';
+                }
+
+                // Tandai inventaris sebagai dipinjam.
+                $bookItem->update([
+                    'status' => 'dipinjam',
+                ]);
+
+                // Buat transaksi peminjaman.
+                $loan = Loan::create([
+                    'kode' => 'PJM'.now()->format('ymdHis').Str::upper(Str::random(3)),
+                    'user_id' => $this->user_id,
+                    'book_id' => $book->id,
+                    'book_item_id' => $bookItem->id,
+                    'tanggal_pinjam' => $this->tanggal_pinjam,
+                    'tanggal_kembali' => $this->tanggal_kembali,
+                    'status' => 'dipinjam',
+                    'petugas_id' => auth()->id(),
+                ]);
+
+                // Catat aktivitas.
+                activity()
+                    ->causedBy(auth()->user())
+                    ->performedOn($loan)
+                    ->withProperties([
+                        'kode_peminjaman' => $loan->kode,
+                        'nama_buku' => $book->title,
+                        'barcode' => $bookItem->barcode,
+                        'nama_peminjam' => $loan->user->name,
+                        'status' => $loan->status,
+                    ])
+                    ->log('Membuat transaksi peminjaman buku '.$book->title);
+
+                return 'success';
+            });
+
+            if ($result !== 'success') {
+                $message = match ($result) {
+                    'active_loan' => __('loans.active_loan'),
+                    default => __('loans.book_unavailable'),
+                };
+
+                $this->addError(
+                    $result === 'active_loan' ? 'book_id' : 'book_id',
+                    $message
+                );
+
+                return;
+            }
+
+            $this->reset([
+                'user_id',
+                'book_id',
+            ]);
+
+            Flux::modal('staff-loan-form')->close();
+
+            Flux::toast('Transaksi peminjaman berhasil dibuat.');
+
+        } catch (\Throwable $e) {
+            Log::error('Gagal membuat transaksi petugas: '.$e->getMessage());
+
+            Flux::toast(
+                text: 'Terjadi kesalahan saat membuat transaksi.',
                 variant: 'danger'
             );
         }
@@ -553,11 +717,23 @@ new class extends Component
             {{ __('loans.title') }}
         </flux:heading>
 
-        @unless ($this->isStaff)
-            <flux:button variant="primary" icon="plus" wire:click="create">
+        @if ($this->isStaff)
+            <flux:button
+                variant="primary"
+                icon="plus"
+                wire:click="staffCreate"
+            >
+                Tambah Peminjaman
+            </flux:button>
+        @else
+            <flux:button
+                variant="primary"
+                icon="plus"
+                wire:click="create"
+            >
                 {{ __('loans.borrow_book') }}
             </flux:button>
-        @endunless
+        @endif
     </div>
 
     {{-- Search dan filter --}}
@@ -763,6 +939,121 @@ new class extends Component
     <div class="mt-4">
         {{ $this->loans->links() }}
     </div>
+
+    {{-- Modal tambah transaksi petugas --}}
+    <flux:modal name="staff-loan-form" class="md:w-96">
+        <form wire:submit="saveStaff" class="space-y-5">
+
+            <div>
+                <flux:heading size="lg">
+                    Tambah Peminjaman
+                </flux:heading>
+
+                <flux:text size="sm" class="mt-1">
+                    Buat transaksi peminjaman langsung untuk anggota.
+                </flux:text>
+            </div>
+
+            {{-- Pilih anggota --}}
+            <flux:select
+                wire:model="user_id"
+                label="Nama Peminjam"
+                placeholder="Pilih anggota"
+            >
+                @foreach ($this->members as $member)
+                    <flux:select.option value="{{ $member->id }}">
+                        {{ $member->name }}
+                    </flux:select.option>
+                @endforeach
+            </flux:select>
+
+            @error('user_id')
+                <flux:text color="red" size="sm">
+                    {{ $message }}
+                </flux:text>
+            @enderror
+
+            {{-- Pilih buku --}}
+            <flux:select
+                wire:model="book_id"
+                label="Buku"
+                placeholder="Pilih buku"
+            >
+                @foreach ($this->availableBooks as $book)
+                    <flux:select.option value="{{ $book->id }}">
+                        {{ $book->title }}
+                        (Tersedia: {{ $book->available_stock }})
+                    </flux:select.option>
+                @endforeach
+            </flux:select>
+
+            @error('book_id')
+                <flux:text color="red" size="sm">
+                    {{ $message }}
+                </flux:text>
+            @enderror
+
+            {{-- Tanggal pinjam --}}
+            <flux:input
+                wire:model="tanggal_pinjam"
+                type="date"
+                label="Tanggal Pinjam"
+            />
+
+            @error('tanggal_pinjam')
+                <flux:text color="red" size="sm">
+                    {{ $message }}
+                </flux:text>
+            @enderror
+
+            {{-- Tanggal kembali --}}
+            <flux:input
+                wire:model="tanggal_kembali"
+                type="date"
+                label="Tanggal Kembali"
+            />
+
+            @error('tanggal_kembali')
+                <flux:text color="red" size="sm">
+                    {{ $message }}
+                </flux:text>
+            @enderror
+
+            <flux:text size="sm">
+                Denda keterlambatan:
+                Rp {{ number_format(
+                    \App\Models\Loan::DENDA_PER_HARI,
+                    0,
+                    ',',
+                    '.'
+                ) }} / hari.
+            </flux:text>
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="ghost">
+                        Batal
+                    </flux:button>
+                </flux:modal.close>
+
+                <flux:button
+                    type="submit"
+                    variant="primary"
+                    wire:loading.attr="disabled"
+                    wire:target="saveStaff"
+                >
+                    <span wire:loading.remove wire:target="saveStaff">
+                        Simpan Transaksi
+                    </span>
+
+                    <span wire:loading wire:target="saveStaff">
+                        Menyimpan...
+                    </span>
+                </flux:button>
+            </div>
+
+        </form>
+    </flux:modal>
 
     {{-- Modal pengajuan peminjaman --}}
     <flux:modal name="loan-form" class="md:w-96">
