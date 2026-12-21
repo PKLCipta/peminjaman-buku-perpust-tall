@@ -393,6 +393,17 @@ new class extends Component
             </flux:text>
         </div>
 
+        <div class="flex items-center gap-2">
+        {{-- TOMBOL KEMBALI --}}
+        <flux:button
+            variant="ghost"
+            icon="arrow-left"
+            :href="url('/books')"
+        >
+            {{ __('inventory.back_to_books') }}
+        </flux:button>
+
+        {{-- TAMBAH BATCH --}}
         <flux:button
             variant="primary"
             icon="plus"
@@ -400,6 +411,7 @@ new class extends Component
         >
             {{ __('inventory.add_batch') }}
         </flux:button>
+    </div>
     </div>
 
     {{-- INFORMASI BUKU --}}
@@ -502,7 +514,7 @@ new class extends Component
                 </flux:heading>
 
                 <flux:text size="sm" class="mt-1">
-                    Daftar seluruh eksemplar fisik buku.
+                    {{ __('inventory.item_list_description') }}
                 </flux:text>
             </div>
         </div>
@@ -670,15 +682,14 @@ new class extends Component
 
                             <tr>
                                 <td colspan="7" class="px-4 py-12 text-center">
-                                    <div class="flex flex-col items-center gap-2">
-                                        <flux:icon name="package-open" class="size-9 text-zinc-400" />
+                                    <div class="flex flex-col items-center gap-2">\
 
                                         <flux:heading size="sm">
                                             {{ __('inventory.empty_items') }}
                                         </flux:heading>
 
                                         <flux:text size="xs">
-                                            Belum ada item inventaris yang sesuai.
+                                            {{ __('inventory.no_matching_items') }}
                                         </flux:text>
                                     </div>
                                 </td>
@@ -711,7 +722,7 @@ new class extends Component
             </flux:heading>
 
             <flux:text size="sm" class="mt-1">
-                Lima riwayat pembelian terakhir.
+                {{ __('inventory.latest_batch_history') }}
             </flux:text>
         </div>
 
