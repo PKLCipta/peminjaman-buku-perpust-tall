@@ -25,12 +25,6 @@ Route::get('/greeting/{locale}', function (string $locale) {
 Route::livewire('/catalog', 'pages::catalog')
     ->name('catalog');
 
-// Fitur wajib login
-Route::middleware('auth')->group(function () {
-    Route::livewire('/loans', 'pages::loans')
-        ->name('loans');
-});
-
 // Katalog publik, tidak perlu login
 Route::livewire('catalog', 'catalog')->name('catalog');
 
