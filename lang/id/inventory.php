@@ -64,4 +64,13 @@ return [
     'no_matching_items' => 'Belum ada item inventaris yang sesuai.',
     'latest_batch_history' => 'Lima riwayat pembelian terakhir.',
     'back_to_books' => 'Kembali ke halaman buku',
+    'scan_barcode' => 'Scan Barcode',
+    'scan_barcode_description' => 'Pindai atau tempel barcode eksemplar buku.',
+    'scan_barcode_placeholder' => 'Scan atau tempel barcode di sini...',
+    'scan_barcode_help' => 'Gunakan scanner barcode atau Ctrl + V, kemudian tekan Enter.',
+    'search_barcode' => 'Cari Barcode',
+    'barcode_found' => 'Barcode berhasil ditemukan.',
+    'barcode_not_found' => 'Barcode tidak ditemukan.',
+    'clear_scan' => 'Bersihkan',
+    'barcode_other_book' => 'Barcode ini merupakan eksemplar dari buku lain.',
 ];

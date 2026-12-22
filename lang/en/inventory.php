@@ -64,4 +64,13 @@ return [
     'borrowable' => 'Available for Loan',
     'currently_borrowed' => 'Currently Borrowed',
     'damaged' => 'Damaged Items',
+    'scan_barcode' => 'Scan Barcode',
+    'scan_barcode_description' => 'Scan or paste a book copy barcode.',
+    'scan_barcode_placeholder' => 'Scan or paste barcode here...',
+    'scan_barcode_help' => 'Use a barcode scanner or Ctrl + V, then press Enter.',
+    'search_barcode' => 'Search Barcode',
+    'barcode_found' => 'Barcode successfully found.',
+    'barcode_not_found' => 'Barcode not found.',
+    'clear_scan' => 'Clear',
+    'barcode_other_book' => 'This barcode belongs to a copy of another book.',
 ];
