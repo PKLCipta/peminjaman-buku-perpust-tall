@@ -30,6 +30,10 @@ new class extends Component
 
     public ?int $book_id = null;
 
+    public string $staffBookSearch = '';
+
+    public ?int $selectedBookItemId = null;
+
     public ?int $user_id = null;
 
     public string $tanggal_pinjam = '';
@@ -255,6 +259,8 @@ new class extends Component
             'user_id',
             'book_id',
             'keterangan',
+            'staffBookSearch',
+            'selectedBookItemId',
         ]);
 
         $this->tanggal_pinjam = now()->toDateString();
@@ -265,6 +271,112 @@ new class extends Component
         Flux::modal('staff-loan-form')->show();
     }
 
+    #[Computed]
+    public function staffBookResults()
+    {
+        $search = trim($this->staffBookSearch);
+
+        if ($search === '' || $this->selectedBookItemId) {
+            return collect();
+        }
+
+        return BookItem::query()
+            ->with('book')
+            ->borrowable()
+            ->where(function ($query) use ($search) {
+                $query->where('barcode', 'like', "%{$search}%")
+                    ->orWhereHas('book', function ($bookQuery) use ($search) {
+                        $bookQuery->where('title', 'like', "%{$search}%");
+                    });
+            })
+            ->orderBy('id')
+            ->limit(10)
+            ->get();
+    }
+
+    public function updatedStaffBookSearch(): void
+    {
+        $this->reset([
+            'selectedBookItemId',
+            'book_id',
+        ]);
+
+        $this->resetErrorBag('staffBookSearch');
+        $this->resetErrorBag('selectedBookItemId');
+    }
+
+    public function findStaffBook(): void
+    {
+        abort_unless($this->isPetugas, 403);
+
+        $barcode = trim($this->staffBookSearch);
+
+        if ($barcode === '') {
+            return;
+        }
+
+        $bookItem = BookItem::query()
+            ->with('book')
+            ->where('barcode', $barcode)
+            ->first();
+
+        if (! $bookItem) {
+            $hasTitleResults = BookItem::query()
+                ->borrowable()
+                ->whereHas('book', function ($query) use ($barcode) {
+                    $query->where('title', 'like', "%{$barcode}%");
+                })
+                ->exists();
+
+            if (! $hasTitleResults) {
+                $this->addError(
+                    'staffBookSearch',
+                    __('loans.book_unavailable')
+                );
+            }
+
+            return;
+        }
+
+        if (! BookItem::query()->whereKey($bookItem->id)->borrowable()->exists()) {
+            $this->addError(
+                'staffBookSearch',
+                __('loans.book_unavailable')
+            );
+
+            return;
+        }
+
+        $this->selectStaffBookItem($bookItem->id);
+    }
+
+    public function selectStaffBookItem(int $id): void
+    {
+        abort_unless($this->isPetugas, 403);
+
+        $bookItem = BookItem::query()
+            ->with('book')
+            ->whereKey($id)
+            ->borrowable()
+            ->first();
+
+        if (! $bookItem) {
+            $this->addError(
+                'staffBookSearch',
+                __('loans.book_unavailable')
+            );
+
+            return;
+        }
+
+        $this->selectedBookItemId = $bookItem->id;
+        $this->book_id = $bookItem->book_id;
+        $this->staffBookSearch = $bookItem->book->title.' - '.$bookItem->barcode;
+
+        $this->resetErrorBag('staffBookSearch');
+        $this->resetErrorBag('selectedBookItemId');
+    }
+
     public function saveStaff(): void
     {
         abort_unless($this->isPetugas, 403);
@@ -272,12 +384,27 @@ new class extends Component
         $this->validate([
             'user_id' => [
                 'required',
-                Rule::exists('users', 'id')
-                    ->where('role', 'member'),
+                Rule::exists('users', 'id')->where('role', 'member'),
             ],
             'book_id' => [
                 'required',
-                'exists:books,id',
+                Rule::exists('books', 'id')->where(function ($query) {
+                    $query->whereExists(function ($subquery) {
+                        $subquery->select(DB::raw(1))
+                            ->from('book_items')
+                            ->whereColumn('book_items.book_id', 'books.id')
+                            ->where('book_items.status', 'tersedia')
+                            ->whereIn(
+                                'book_items.condition',
+                                BookItem::BORROWABLE_CONDITIONS
+                            );
+                    });
+                }),
+            ],
+            'selectedBookItemId' => [
+                'nullable',
+                'integer',
+                'exists:book_items,id',
             ],
             'tanggal_pinjam' => [
                 'required',
@@ -293,23 +420,31 @@ new class extends Component
 
         try {
             $result = DB::transaction(function () {
+                $bookItemQuery = BookItem::query()
+                    ->where('book_id', $this->book_id)
+                    ->borrowable()
+                    ->lockForUpdate();
+
+                // Jika petugas memilih hasil scan/pencarian, gunakan eksemplar itu.
+                // Jika tidak, ambil eksemplar tersedia untuk kompatibilitas pemanggil lama.
+                if ($this->selectedBookItemId) {
+                    $bookItemQuery->whereKey($this->selectedBookItemId);
+                }
+
+                $bookItem = $bookItemQuery
+                    ->orderBy('id')
+                    ->first();
+
+                if (! $bookItem) {
+                    return 'book_unavailable';
+                }
+
                 $book = Book::query()
-                    ->whereKey($this->book_id)
+                    ->whereKey($bookItem->book_id)
                     ->lockForUpdate()
                     ->first();
 
                 if (! $book) {
-                    return 'book_unavailable';
-                }
-
-                $bookItem = BookItem::query()
-                    ->where('book_id', $book->id)
-                    ->borrowable()
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $bookItem) {
                     return 'book_unavailable';
                 }
 
@@ -354,12 +489,11 @@ new class extends Component
             });
 
             if ($result !== 'success') {
-                $message = match ($result) {
-                    'active_loan' => __('loans.active_loan'),
-                    default => __('loans.book_unavailable'),
-                };
-
-                $this->addError('book_id', $message);
+                if ($result === 'active_loan') {
+                    $this->addError('book_id', __('loans.active_loan'));
+                } else {
+                    $this->addError('book_id', __('loans.book_unavailable'));
+                }
 
                 return;
             }
@@ -367,6 +501,8 @@ new class extends Component
             $this->reset([
                 'user_id',
                 'book_id',
+                'staffBookSearch',
+                'selectedBookItemId',
             ]);
 
             Flux::modal('staff-loan-form')->close();
@@ -936,10 +1072,10 @@ new class extends Component
 
     {{-- Modal tambah transaksi petugas --}}
     @if ($this->isPetugas)
-        <flux:modal name="staff-loan-form" class="md:w-96">
-            <form wire:submit="saveStaff" class="space-y-5">
-                <div>
-                    <flux:heading size="lg">
+        <flux:modal name="staff-loan-form" class="w-[min(92vw,56rem)] max-w-none">
+            <form wire:submit="saveStaff" class="space-y-6">
+                <div class="border-b border-zinc-200 pb-4 dark:border-zinc-700">
+                    <flux:heading size="xl">
                         {{ __('loans.add_loan') }}
                     </flux:heading>
 
@@ -949,69 +1085,126 @@ new class extends Component
                 </div>
 
                 {{-- Pilih anggota --}}
-                <flux:select
-                    wire:model="user_id"
-                    :label="__('loans.borrower_name')"
-                    :placeholder="__('loans.select_member')"
-                >
-                    @foreach ($this->members as $member)
-                        <flux:select.option value="{{ $member->id }}">
-                            {{ $member->name }}
-                        </flux:select.option>
-                    @endforeach
-                </flux:select>
+                <div class="space-y-2">
+                    <flux:select
+                        wire:model="user_id"
+                        :label="__('loans.borrower_name')"
+                        :placeholder="__('loans.select_member')"
+                    >
+                        @foreach ($this->members as $member)
+                            <flux:select.option value="{{ $member->id }}">
+                                {{ $member->name }}
+                            </flux:select.option>
+                        @endforeach
+                    </flux:select>
 
-                @error('user_id')
-                    <flux:text color="red" size="sm">
-                        {{ $message }}
-                    </flux:text>
-                @enderror
+                    @error('user_id')
+                        <flux:text color="red" size="sm">
+                            {{ $message }}
+                        </flux:text>
+                    @enderror
+                </div>
 
-                {{-- Pilih buku --}}
-                <flux:select
-                    wire:model="book_id"
-                    :label="__('loans.book_title')"
-                    :placeholder="__('loans.select_book')"
-                >
-                    @foreach ($this->availableBooks as $book)
-                        <flux:select.option value="{{ $book->id }}">
-                            {{ $book->title }}
-                            ({{ __('loans.available') }} {{ $book->available_stock }})
-                        </flux:select.option>
-                    @endforeach
-                </flux:select>
+                {{-- Cari buku berdasarkan judul atau scan barcode --}}
+                <div class="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-700 dark:bg-zinc-900/40">
+                    <flux:input
+                        wire:model.live.debounce.300ms="staffBookSearch"
+                        wire:keydown.enter.prevent="findStaffBook"
+                        label="Judul Buku / Barcode"
+                        placeholder="Ketik judul atau scan barcode..."
+                        autocomplete="off"
+                    />
 
-                @error('book_id')
-                    <flux:text color="red" size="sm">
-                        {{ $message }}
-                    </flux:text>
-                @enderror
+                    @error('staffBookSearch')
+                        <flux:text color="red" size="sm">
+                            {{ $message }}
+                        </flux:text>
+                    @enderror
 
-                {{-- Tanggal pinjam --}}
-                <flux:input
-                    wire:model="tanggal_pinjam"
-                    type="date"
-                    :label="__('loans.borrow_date_label')"
-                />
+                    @if (! $selectedBookItemId && trim($staffBookSearch) !== '')
+                        <div class="max-h-52 space-y-1 overflow-y-auto rounded-xl border border-zinc-200 p-2 dark:border-zinc-700">
+                            @forelse ($this->staffBookResults as $item)
+                                <button
+                                    type="button"
+                                    wire:key="staff-book-item-{{ $item->id }}"
+                                    wire:click="selectStaffBookItem({{ $item->id }})"
+                                    class="flex w-full items-center justify-between gap-3 rounded-lg p-3 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                                >
+                                    <div class="min-w-0">
+                                        <div class="truncate text-sm font-medium text-zinc-900 dark:text-white">
+                                            {{ $item->book->title }}
+                                        </div>
 
-                @error('tanggal_pinjam')
-                    <flux:text color="red" size="sm">
-                        {{ $message }}
-                    </flux:text>
-                @enderror
+                                        <div class="mt-1 text-xs text-zinc-500">
+                                            Barcode: {{ $item->barcode }}
+                                        </div>
 
-                {{-- Tanggal kembali --}}
-                <flux:input
-                    wire:model="tanggal_kembali"
-                    type="date"
-                    :label="__('loans.due_date_label')"
-                />
+                                        <div class="text-xs text-zinc-500">
+                                            Kondisi: {{ $item->condition }}
+                                        </div>
+                                    </div>
 
-                @error('tanggal_kembali')
-                    <flux:text color="red" size="sm">
-                        {{ $message }}
-                    </flux:text>
-                @enderror
+                                    <span class="shrink-0 text-xs font-medium text-green-600">
+                                        Tersedia
+                                    </span>
+                                </button>
+                            @empty
+                                <div class="p-3 text-center text-sm text-zinc-500">
+                                    Buku atau barcode tidak ditemukan.
+                                </div>
+                            @endforelse
+                        </div>
+                    @endif
+
+                    @error('selectedBookItemId')
+                        <flux:text color="red" size="sm">
+                            {{ $message }}
+                        </flux:text>
+                    @enderror
+
+                    @if ($selectedBookItemId)
+                        <div class="rounded-xl border border-green-200 bg-green-50 p-3 dark:border-green-900 dark:bg-green-950">
+                            <div class="text-sm font-medium text-green-700 dark:text-green-300">
+                                Eksemplar dipilih
+                            </div>
+
+                            <div class="mt-1 break-all text-sm text-green-800 dark:text-green-200">
+                                {{ $staffBookSearch }}
+                            </div>
+                        </div>
+                    @endif
+                </div>
+
+                {{-- Tanggal transaksi --}}
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div class="space-y-2">
+                        <flux:input
+                            wire:model="tanggal_pinjam"
+                            type="date"
+                            :label="__('loans.borrow_date_label')"
+                        />
+
+                        @error('tanggal_pinjam')
+                            <flux:text color="red" size="sm">
+                                {{ $message }}
+                            </flux:text>
+                        @enderror
+                    </div>
+
+                    <div class="space-y-2">
+                        <flux:input
+                            wire:model="tanggal_kembali"
+                            type="date"
+                            :label="__('loans.due_date_label')"
+                        />
+
+                        @error('tanggal_kembali')
+                            <flux:text color="red" size="sm">
+                                {{ $message }}
+                            </flux:text>
+                        @enderror
+                    </div>
+                </div>
 
                 <flux:text size="sm">
                     {{ __('loans.fine_description', [
