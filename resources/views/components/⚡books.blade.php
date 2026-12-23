@@ -302,7 +302,7 @@ new class extends Component
 
     public function delete(): void
     {
-        try {   
+        try {
             $result = DB::transaction(function () {
                 $book = Book::with('category')
                     ->lockForUpdate()
@@ -590,66 +590,67 @@ new class extends Component
             @if (!$bookId)
                 <div class="space-y-4 rounded-xl bg-zinc-900 p-4">
 
-                    <div>
-                        <flux:heading size="sm">
-                            Inventaris Awal
-                        </flux:heading>
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <flux:heading size="sm">
+                                {{ __('inventory.initial_inventory') }}
+                            </flux:heading>
 
-                        <flux:text size="xs" class="mt-1">
-                            Masukkan jumlah dan informasi eksemplar buku.
-                        </flux:text>
+                            <flux:text size="xs" class="mt-1">
+                                {{ __('inventory.initial_inventory_description') }}
+                            </flux:text>
+                        </div>
                     </div>
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-                        <flux:input
-                            wire:model="quantity"
-                            type="number"
-                            min="1"
-                            max="500"
-                            label="Jumlah Eksemplar"
-                        />
-
-                        <flux:input
-                            wire:model="purchased_at"
-                            type="date"
-                            label="Tanggal Pembelian"
-                        />
-
-                        <flux:input
-                            wire:model="supplier"
-                            label="Pemasok"
-                            placeholder="Nama toko atau pemasok"
-                        />
-
-                        <flux:select
-                            wire:model="initialCondition"
-                            label="Kondisi Awal"
-                        >
-                            @foreach (BookItem::CONDITIONS as $condition)
-                                <flux:select.option value="{{ $condition }}">
-                                    {{ __('inventory.conditions.' . $condition) }}
-                                </flux:select.option>
-                            @endforeach
-                        </flux:select>
-
-                        <div class="sm:col-span-2">
                             <flux:input
-                                wire:model="initialLocation"
-                                label="Lokasi Penyimpanan"
-                                placeholder="Contoh: Rak A1"
+                                wire:model="quantity"
+                                type="number"
+                                min="1"
+                                max="500"
+                                :label="__('inventory.quantity')"
                             />
-                        </div>
 
-                        <div class="sm:col-span-2">
-                            <flux:textarea
-                                wire:model="notes"
-                                label="Catatan Pembelian"
-                                rows="2"
+                            <flux:input
+                                wire:model="purchased_at"
+                                type="date"
+                                :label="__('inventory.purchased_at')"
                             />
-                        </div>
 
-                    </div>
+                            <flux:input
+                                wire:model="supplier"
+                                :label="__('inventory.supplier')"
+                                :placeholder="__('inventory.supplier_placeholder')"
+                            />
+
+                            <flux:select
+                                wire:model="initialCondition"
+                                :label="__('inventory.initial_condition')"
+                            >
+                                @foreach (BookItem::CONDITIONS as $condition)
+                                    <flux:select.option value="{{ $condition }}">
+                                        {{ __('inventory.conditions.' . $condition) }}
+                                    </flux:select.option>
+                                @endforeach
+                            </flux:select>
+
+                            <div class="sm:col-span-2">
+                                <flux:input
+                                    wire:model="initialLocation"
+                                    :label="__('inventory.location')"
+                                    :placeholder="__('inventory.location_placeholder')"
+                                />
+                            </div>
+
+                            <div class="sm:col-span-2">
+                                <flux:textarea
+                                    wire:model="notes"
+                                    :label="__('inventory.purchase_notes')"
+                                    rows="2"
+                                />
+                            </div>
+
+                        </div>
                 </div>
             @endif
 

@@ -73,4 +73,9 @@ return [
     'barcode_not_found' => 'Barcode not found.',
     'clear_scan' => 'Clear',
     'barcode_other_book' => 'This barcode belongs to a copy of another book.',
+    'initial_inventory' => 'Initial Inventory',
+    'initial_inventory_description' => 'Enter the quantity and information of book copies.',
+    'activate' => 'Enable',
+    'purchased_at' => 'Purchase Date',
+    'location_placeholder' => 'Example: Shelf A1',
 ];

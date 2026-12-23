@@ -73,4 +73,9 @@ return [
     'barcode_not_found' => 'Barcode tidak ditemukan.',
     'clear_scan' => 'Bersihkan',
     'barcode_other_book' => 'Barcode ini merupakan eksemplar dari buku lain.',
+    'initial_inventory' => 'Inventaris Awal',
+    'initial_inventory_description' => 'Masukkan jumlah dan informasi eksemplar buku.',
+    'activate' => 'Aktifkan',
+    'purchased_at' => 'Tanggal Pembelian',
+    'location_placeholder' => 'Contoh: Rak A1',
 ];
